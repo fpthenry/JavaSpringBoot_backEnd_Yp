@@ -2727,6 +2727,34 @@ extyp-v2`), backend không đổi (dùng API sẵn có `/blog-categories/{slug}`
 
 Google sẽ hiện: tiêu đề, dòng đường dẫn "yp.vn › Doanh nghiệp › {ngành}", và mô tả. Kết quả thường không có sao đánh giá, vì Google không hiện sao cho đánh giá do chính site tự đặt. Thứ hạng phụ thuộc Google đã lập chỉ mục chưa và độ tin cậy của tên miền (mục 16.12), không phụ thuộc thêm code.
 
+**Ảnh các ô (sửa 2026-11-18, FE `80128dc`):** ảnh nằm ở `public/upload/nganh-nghe/`, tên **không dấu, không dấu cách** (`xay-dung.png`, `bao-bi.jpg`…). Tên tiếng Việt có dấu cách cũ làm ảnh không hiện trên máy chủ: bộ tối ưu ảnh `next/image` khi chạy bản build trên Linux báo `isn't a valid image … received null`. Ảnh mới thêm vào `public/` cũng phải đặt tên như vậy.
+
+### 16.14 Soạn bài viết: tải ảnh đại diện từ máy tính, tạo thẻ mới (2026-11-30)
+
+Trang soạn bài (`/blog-post/new`, `/blog-post/{id}/edit`, file `entities/blog-post/editor/`).
+
+**Ảnh đại diện:** có 3 cách.
+1. Dán link ảnh (như trước).
+2. **Chọn ảnh trong bài** (như trước): lấy từ các ảnh có trong nội dung.
+3. **Tải ảnh từ máy tính** (mới): JPEG, PNG, WebP, GIF, AVIF, tối đa 5 MB. Ảnh lưu trong database, bảng `blog_image`, như ảnh banner.
+   - Backend: `BlogImageService`, `POST /api/blog-posts/images` (trường file `file`). Dùng chung quyền với bài viết: ROLE_ADMIN, ROLE_POST_EDIT.
+   - Ảnh đại diện lưu đường dẫn tương đối `/api/public/v1/media/blog-images/{id}/{ten-file}.jpg`. Ai cũng xem được, không cần X-API-Key (`PublicBlogImageResource`). Cache 1 năm, vì tải ảnh mới thì có id mới.
+   - Tên file trong URL tự bỏ dấu, bỏ dấu cách ("Bạc đạn 1.JPG" → `bac-dan-1.jpg`): `next/image` đọc được và có ích cho Google Ảnh.
+   - **Bảo mật:** kiểu ảnh đọc từ **nội dung file** (chữ ký đầu file), không tin đuôi file hay kiểu trình duyệt gửi. File HTML/SVG đổi đuôi thành `.jpg` bị từ chối (400). Khi trả ảnh có `nosniff` và CSP `sandbox`, như ảnh banner (mục rà soát bảo mật).
+   - **FE (Next.js):** `viaProxy` đổi `/api/public/v1/...` thành `/api/v1/...` (proxy cùng tên miền yp.vn) cho ảnh bài viết. Ảnh chia sẻ Facebook/Zalo và JSON-LD `Article.image` dùng URL tuyệt đối `https://yp.vn/api/v1/media/blog-images/...` (`src/lib/seo/blog-page.ts`).
+   - Chưa có: chèn ảnh tải lên vào **nội dung** bài, và thư viện ảnh đã tải. Hiện chỉ dùng cho ảnh đại diện.
+
+**Thẻ:**
+- Gõ vào ô "Tìm hoặc nhập thẻ mới...". Nếu chưa có thẻ trùng thì hiện nút **Tạo thẻ "…"** (hoặc nhấn Enter). Thẻ được tạo qua `POST /api/tags` (slug tự sinh) và được tích luôn cho bài.
+- So trùng theo slug: "Bánh ngọt", "BÁNH NGỌT", "banh ngot" là một thẻ. Thẻ trùng slug thì trang thẻ trên website không phân biệt được.
+- Nếu chỉ còn một thẻ khớp, nhấn Enter là tích thẻ đó.
+
+**Sửa lỗi kèm theo:** nhấn Enter trong ô tìm danh mục hoặc ô tìm thẻ trước đây **xuất bản bài** (nút submit của form). Nay Enter không gửi form.
+
+**Kiểm tra:** `BlogImageServiceTest` (5 test: nhận diện kiểu, từ chối HTML/SVG giả ảnh, quá 5 MB, tên file). `blog-post-editor.spec.ts` vẫn qua. Upload không đăng nhập → 401. Ảnh công khai → 200 `image/png` có `nosniff`, `sandbox`.
+
+**Lên máy chủ:** thay `app.jar` (Liquibase tự tạo bảng `blog_image`, changeset `20261130100000-1`) và pull + build FE.
+
 ## 17. Nhập doanh nghiệp từ nguồn ngoài (clone dữ liệu)
 
 > Làm 2026-10-26. Nhập doanh nghiệp từ **file Excel/CSV** hoặc **API của bên thứ ba**, kiểm tra trùng với 1,86 triệu doanh nghiệp đang có, đánh dấu nguồn trong DB. Code: `service/listingimport/`, REST `ListingImportResource`, changelog `20261026090000_listing_import.xml`.

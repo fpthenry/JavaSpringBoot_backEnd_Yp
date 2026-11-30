@@ -83,7 +83,12 @@
         "noCategory": "No categories",
         "thumbnail": "Featured image",
         "thumbnailUrl": "Paste image URL (https://...)",
-        "pickFromContent": "Pick image from post"
+        "pickFromContent": "Pick image from post",
+        "tagSearch": "Search or type a new tag...",
+        "createTag": "Create tag",
+        "uploadImage": "Upload from computer",
+        "uploading": "Uploading...",
+        "uploadHint": "JPEG, PNG, WebP, GIF, AVIF, up to 5 MB. A 1200×630 landscape image looks best when shared."
       },
       "statusValue": {
         "publish": "Published",

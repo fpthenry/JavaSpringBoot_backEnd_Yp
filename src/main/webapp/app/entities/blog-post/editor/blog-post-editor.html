@@ -139,6 +139,7 @@
             class="form-control form-control-sm mb-2"
             [ngModel]="categoryFilter()"
             (ngModelChange)="categoryFilter.set($event)"
+            (keydown.enter)="$event.preventDefault()"
             [ngModelOptions]="{ standalone: true }"
             [placeholder]="'javaSpringBootBackEndApp.blogPost.editor.search' | translate"
           />
@@ -172,9 +173,24 @@
             class="form-control form-control-sm mb-2"
             [ngModel]="tagFilter()"
             (ngModelChange)="tagFilter.set($event)"
+            (keydown.enter)="onTagFilterEnter($event)"
             [ngModelOptions]="{ standalone: true }"
-            [placeholder]="'javaSpringBootBackEndApp.blogPost.editor.search' | translate"
+            [placeholder]="'javaSpringBootBackEndApp.blogPost.editor.tagSearch' | translate"
+            data-cy="tagFilter"
           />
+          @if (newTagName(); as name) {
+            <button
+              type="button"
+              class="btn btn-outline-primary btn-sm w-100 mb-2 text-start text-truncate"
+              [disabled]="creatingTag()"
+              (click)="createTag()"
+              data-cy="createTag"
+            >
+              <fa-icon icon="plus" />&nbsp;<span jhiTranslate="javaSpringBootBackEndApp.blogPost.editor.createTag">Tạo thẻ</span> "{{
+                name
+              }}"
+            </button>
+          }
           <div class="overflow-auto small" style="max-height: 180px">
             @for (tag of filteredTags(); track tag.id) {
               <div class="form-check">
@@ -205,7 +221,25 @@
             data-cy="thumbnail"
             [placeholder]="'javaSpringBootBackEndApp.blogPost.editor.thumbnailUrl' | translate"
           />
-          <div class="d-flex gap-2">
+          <div class="d-flex flex-wrap gap-2">
+            <label class="btn btn-outline-primary btn-sm mb-0" [class.disabled]="uploadingThumbnail()" data-cy="uploadThumbnail">
+              @if (uploadingThumbnail()) {
+                <fa-icon icon="sync" animation="spin" />&nbsp;<span jhiTranslate="javaSpringBootBackEndApp.blogPost.editor.uploading"
+                  >Đang tải lên...</span
+                >
+              } @else {
+                <fa-icon icon="upload" />&nbsp;<span jhiTranslate="javaSpringBootBackEndApp.blogPost.editor.uploadImage"
+                  >Tải ảnh từ máy tính</span
+                >
+              }
+              <input
+                type="file"
+                class="d-none"
+                accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                [disabled]="uploadingThumbnail()"
+                (change)="onThumbnailFile($event)"
+              />
+            </label>
             <button
               type="button"
               class="btn btn-outline-secondary btn-sm"
@@ -221,6 +255,12 @@
                 <fa-icon icon="times" />
               </button>
             }
+          </div>
+          @if (thumbnailError(); as error) {
+            <div class="text-danger mt-2" data-cy="thumbnailError">{{ error }}</div>
+          }
+          <div class="text-muted mt-1" jhiTranslate="javaSpringBootBackEndApp.blogPost.editor.uploadHint">
+            JPEG, PNG, WebP, GIF, AVIF, tối đa 5 MB. Nên dùng ảnh ngang 1200×630 để chia sẻ Facebook, Zalo đẹp.
           </div>
           @if (showContentImages()) {
             <div class="d-flex flex-wrap gap-2 mt-2">

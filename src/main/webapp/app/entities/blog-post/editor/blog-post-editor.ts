@@ -1,3 +1,4 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -8,6 +9,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import dayjs from 'dayjs/esm';
 import { debounceTime, finalize, map } from 'rxjs';
 
+import { serverApiUrl } from 'app/config';
 import { DATE_TIME_FORMAT } from 'app/config/input.constants';
 import { IBlogCategory } from 'app/entities/blog-category/blog-category.model';
 import { BlogCategoryService } from 'app/entities/blog-category/service/blog-category.service';
@@ -42,7 +44,7 @@ export function slugify(text: string | null | undefined): string {
 
 /**
  * Trang soạn bài viết kiểu WordPress: tiêu đề, nội dung (dán từ website/Word), tóm tắt, danh mục dạng cây có ô tích,
- * thẻ, ảnh đại diện (URL hoặc chọn ảnh trong bài), trạng thái xuất bản.
+ * thẻ (tạo thẻ mới ngay tại chỗ), ảnh đại diện (dán URL, chọn ảnh trong bài, hoặc tải ảnh từ máy tính lên), trạng thái xuất bản.
  * Sửa tay: thay cho trang cập nhật JHipster sinh ra (route new và :id/edit trỏ về đây).
  */
 @Component({
@@ -70,6 +72,9 @@ export class BlogPostEditor {
   readonly categoryFilter = signal('');
   readonly tagFilter = signal('');
   readonly showContentImages = signal(false);
+  readonly uploadingThumbnail = signal(false);
+  readonly thumbnailError = signal<string | null>(null);
+  readonly creatingTag = signal(false);
 
   readonly editForm = new FormGroup({
     title: new FormControl<string | null>(null, { validators: [Validators.required, Validators.maxLength(500)] }),
@@ -116,6 +121,19 @@ export class BlogPostEditor {
       .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'vi'));
   });
 
+  /**
+   * Tên thẻ mới từ ô tìm thẻ, khi chưa có thẻ nào trùng (so theo slug: "Bánh ngọt" = "BÁNH NGỌT" = "banh ngot",
+   * vì thẻ trùng slug thì trang /tag/... trên website không phân biệt được). Rỗng → null: không hiện nút tạo.
+   */
+  readonly newTagName = computed(() => {
+    const name = this.tagFilter().trim().replace(/\s+/g, ' ');
+    const slug = slugify(name);
+    if (!slug || name.length > 255) {
+      return null;
+    }
+    return this.tags().some(tag => tag.slug === slug || slugify(tag.name) === slug) ? null : name;
+  });
+
   readonly contentImages = computed(() => extractImageUrls(this.contentValue()));
 
   /** Bài đang sửa (null khi thêm mới). Giữ các field không hiện trên form: wpId, viewCount, createdAt. */
@@ -127,6 +145,7 @@ export class BlogPostEditor {
   protected readonly blogCategoryService = inject(BlogCategoryService);
   protected readonly tagService = inject(TagService);
   protected readonly router = inject(Router);
+  protected readonly http = inject(HttpClient);
 
   protected readonly contentValue = toSignal(this.editForm.controls.content.valueChanges, { initialValue: null });
   protected readonly thumbnailValue = toSignal(this.editForm.controls.thumbnail.valueChanges, { initialValue: null });
@@ -178,6 +197,72 @@ export class BlogPostEditor {
 
   toggleTag(id: number): void {
     this.selectedTagIds.update(ids => toggled(ids, id));
+  }
+
+  /** Enter trong ô tìm thẻ: tạo thẻ mới nếu chưa có, không thì tích thẻ duy nhất khớp. Không để Enter xuất bản bài. */
+  onTagFilterEnter(event: Event): void {
+    event.preventDefault();
+    if (this.newTagName()) {
+      this.createTag();
+      return;
+    }
+    const found = this.filteredTags();
+    if (found.length === 1 && !this.isTagChecked(found[0].id)) {
+      this.toggleTag(found[0].id);
+      this.tagFilter.set('');
+    }
+  }
+
+  /** Tạo thẻ mới từ ô tìm, tích luôn cho bài đang soạn. */
+  createTag(): void {
+    const name = this.newTagName();
+    if (!name || this.creatingTag()) {
+      return;
+    }
+    this.creatingTag.set(true);
+    this.tagService
+      .create({ id: null, name, slug: slugify(name) })
+      .pipe(finalize(() => this.creatingTag.set(false)))
+      .subscribe(tag => {
+        this.tags.update(tags => [...tags, tag]);
+        this.selectedTagIds.update(ids => new Set(ids).add(tag.id));
+        this.tagFilter.set('');
+      });
+  }
+
+  /** Chọn ảnh đại diện từ máy tính: tải lên backend (bảng blog_image), lấy URL gán vào ảnh đại diện. */
+  onThumbnailFile(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) {
+      return;
+    }
+    this.thumbnailError.set(null);
+    if (!/^image\/(jpeg|png|webp|gif|avif)$/.test(file.type)) {
+      this.thumbnailError.set('Chỉ nhận ảnh JPEG, PNG, WebP, GIF, AVIF.');
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      this.thumbnailError.set(`Ảnh ${(file.size / 1024 / 1024).toFixed(1)} MB, lớn quá 5 MB: hãy nén hoặc thu nhỏ ảnh rồi tải lại.`);
+      return;
+    }
+    const body = new FormData();
+    body.append('file', file);
+    this.uploadingThumbnail.set(true);
+    this.http
+      .post<{ url: string }>(`${serverApiUrl}api/blog-posts/images`, body)
+      .pipe(finalize(() => this.uploadingThumbnail.set(false)))
+      .subscribe({
+        next: image => {
+          this.editForm.controls.thumbnail.setValue(image.url);
+          this.showContentImages.set(false);
+        },
+        error: (err: HttpErrorResponse) => {
+          const detail = (err.error as { detail?: string } | null)?.detail;
+          this.thumbnailError.set(detail ?? 'Tải ảnh lên không được, hãy thử lại.');
+        },
+      });
   }
 
   onSlugInput(): void {
@@ -259,6 +344,9 @@ export class BlogPostEditor {
     this.selectedTagIds.set(new Set((post?.tags ?? []).map(t => t.id)));
   }
 }
+
+/** Giống giới hạn backend (BlogImageService.MAX_BYTES): báo ngay, khỏi chờ tải lên mới bị từ chối. */
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 function toggled(ids: Set<number>, id: number): Set<number> {
   const next = new Set(ids);

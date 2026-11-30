@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        Viết tay (2026-11-30): ảnh bài viết tải lên từ máy tính trong trang soạn bài (ảnh đại diện). Lưu trong database như
+        ảnh banner (gallery_image.image), phục vụ công khai ở /api/public/v1/media/blog-images/{id}/{file_name}.
+    -->
+    <changeSet id="20261130100000-1" author="claude">
+        <createTable tableName="blog_image">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="file_name" type="varchar(255)" remarks="Tên file không dấu, dùng trong URL (tốt cho Google Ảnh)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="content_type" type="varchar(50)" remarks="Kiểu đọc từ nội dung file, không tin kiểu trình duyệt gửi">
+                <constraints nullable="false"/>
+            </column>
+            <column name="data" type="${blobType}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="size_bytes" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="${datetimeType}"/>
+            <column name="created_by" type="varchar(100)"/>
+        </createTable>
+    </changeSet>
+</databaseChangeLog>

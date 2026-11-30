@@ -83,7 +83,12 @@
         "noCategory": "Không có danh mục",
         "thumbnail": "Ảnh đại diện",
         "thumbnailUrl": "Dán link ảnh (https://...)",
-        "pickFromContent": "Chọn ảnh trong bài"
+        "pickFromContent": "Chọn ảnh trong bài",
+        "tagSearch": "Tìm hoặc nhập thẻ mới...",
+        "createTag": "Tạo thẻ",
+        "uploadImage": "Tải ảnh từ máy tính",
+        "uploading": "Đang tải lên...",
+        "uploadHint": "JPEG, PNG, WebP, GIF, AVIF, tối đa 5 MB. Nên dùng ảnh ngang 1200×630 để chia sẻ Facebook, Zalo đẹp."
       },
       "statusValue": {
         "publish": "Đã xuất bản",
