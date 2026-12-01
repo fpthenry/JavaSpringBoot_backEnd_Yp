@@ -200,7 +200,48 @@ $no-image: #f04438;
   gap: 0.5rem;
   padding: 0 0.9rem 0.8rem;
 
-  .btn:first-child {
+  .btn[data-cy='entityEditButton'] {
     flex: 1;
   }
+}
+
+// Sửa tay (2026-12-01): kéo thả thứ tự banner trong một vị trí.
+.order-hint {
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  color: var(--bs-secondary-color);
+  background: var(--bs-tertiary-bg);
+
+  &.ready {
+    color: var(--bs-primary-text-emphasis);
+    background: var(--bs-primary-bg-subtle);
+  }
+}
+
+.banner-card.sortable {
+  cursor: grab;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.banner-card.dragging {
+  opacity: 0.4;
+  outline: 2px dashed var(--bs-primary);
+  outline-offset: 2px;
+}
+
+.order-badge {
+  position: absolute;
+  z-index: 1;
+  top: 0.5rem;
+  right: 0.5rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #fff;
+  background: rgb(0 0 0 / 65%);
+  cursor: grab;
 }

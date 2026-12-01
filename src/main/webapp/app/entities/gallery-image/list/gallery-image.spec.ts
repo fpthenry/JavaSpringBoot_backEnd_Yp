@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MockInstance, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -11,13 +11,14 @@ import dayjs from 'dayjs/esm';
 import { BehaviorSubject, Subject, of } from 'rxjs';
 
 import { ITEM_DELETED_EVENT } from 'app/config';
+import { AccountService } from 'app/core/auth';
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
 import { IGalleryBanner, IGalleryWithImages } from 'app/entities/gallery/gallery.model';
 import { GalleryService } from 'app/entities/gallery/service/gallery.service';
 import { IGalleryImage } from '../gallery-image.model';
 import { GalleryImageService } from '../service/gallery-image.service';
 
-import { GalleryImage, bannerStatus } from './gallery-image';
+import { BannerRow, GalleryImage, bannerStatus } from './gallery-image';
 
 const now = dayjs('2026-11-17T10:00');
 const banner = (patch: Partial<IGalleryBanner>): IGalleryBanner => ({
@@ -124,5 +125,60 @@ describe('GalleryImage list (trang quản lý banner)', () => {
     comp.delete(comp.banners()[1]);
     closed.next(ITEM_DELETED_EVENT);
     expect(withImages).toHaveBeenCalledTimes(1);
+  });
+
+  describe('kéo thả thứ tự', () => {
+    let reorder: MockInstance<GalleryService['reorderImages']>;
+    const drag = { preventDefault: vi.fn(), dataTransfer: null } as unknown as DragEvent;
+    const row = (id: number): BannerRow => comp.visible().find(item => item.id === id)!;
+
+    beforeEach(() => {
+      TestBed.inject(AccountService).authenticate({ login: 'bannerman', authorities: ['ROLE_BANNER_EDIT'] } as never);
+      reorder = vi.spyOn(TestBed.inject(GalleryService), 'reorderImages').mockReturnValue(of(undefined));
+    });
+
+    it('only inside one position, without status filter or search', () => {
+      expect(comp.canReorder()).toBe(false);
+      queryParamMap.next(convertToParamMap({ position: '1' }));
+      expect(comp.canReorder()).toBe(true);
+      queryParamMap.next(convertToParamMap({ position: '1', status: 'off' }));
+      expect(comp.canReorder()).toBe(false);
+      queryParamMap.next(convertToParamMap({ position: '1', q: 'tết' }));
+      expect(comp.canReorder()).toBe(false);
+    });
+
+    it('moves the dragged card live and saves the whole position order on drop', () => {
+      queryParamMap.next(convertToParamMap({ position: '1' }));
+      expect(comp.visible().map(item => item.id)).toEqual([2, 1, 3]);
+
+      comp.onDragStart(drag, row(3));
+      comp.onDragEnter(row(2));
+      expect(comp.visible().map(item => item.id)).toEqual([3, 2, 1]);
+      comp.onDragEnd();
+
+      expect(reorder).toHaveBeenCalledWith(1, [3, 2, 1]);
+      expect(comp.dragOrder()).toBeNull();
+    });
+
+    it('drops in the same place without saving', () => {
+      queryParamMap.next(convertToParamMap({ position: '1' }));
+      comp.onDragStart(drag, row(1));
+      comp.onDragEnter(row(1));
+      comp.onDragEnd();
+      expect(reorder).not.toHaveBeenCalled();
+    });
+
+    it('"move to top" puts the banner first', () => {
+      queryParamMap.next(convertToParamMap({ position: '1' }));
+      comp.moveToTop(row(3));
+      expect(reorder).toHaveBeenCalledWith(1, [3, 2, 1]);
+    });
+
+    it('cannot drag across all positions', () => {
+      comp.onDragStart(drag, row(1));
+      expect(comp.dragId()).toBeNull();
+      comp.moveToTop(row(1));
+      expect(reorder).not.toHaveBeenCalled();
+    });
   });
 });

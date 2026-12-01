@@ -74,7 +74,7 @@ export class GalleryImageUpdate implements OnInit {
   ngOnInit(): void {
     const { title, gallery, displayOrder } = this.editForm.controls;
     title.addValidators([Validators.required]);
-    // Thứ tự tự tính khi lưu (xếp cuối vị trí) nếu người dùng không nhập.
+    // Thứ tự không nhập trên form: backend đưa banner mới lên đầu, đổi thứ tự bằng kéo thả ở trang danh sách.
     displayOrder.clearValidators();
     displayOrder.addValidators([Validators.min(0)]);
     gallery.addValidators([Validators.required]);
@@ -171,7 +171,8 @@ export class GalleryImageUpdate implements OnInit {
       altText: galleryImage.altText?.trim() ? galleryImage.altText.trim() : title,
       imageUrl: galleryImage.image || !galleryImage.imageUrl?.trim() ? null : galleryImage.imageUrl.trim(),
       linkUrl: galleryImage.linkUrl?.trim() ? galleryImage.linkUrl.trim() : null,
-      displayOrder: galleryImage.displayOrder ?? this.nextOrder(galleryImage.gallery?.id),
+      // Backend bỏ qua số này: banner mới → đầu vị trí, banner đang có → giữ thứ tự (GalleryOrderService).
+      displayOrder: galleryImage.displayOrder ?? 1,
       startAt: this.startDate.value ? dayjs(this.startDate.value).startOf('day') : null,
       endAt: this.endDate.value ? dayjs(this.endDate.value).endOf('day') : null,
     };
@@ -223,12 +224,6 @@ export class GalleryImageUpdate implements OnInit {
         }
       }
     });
-  }
-
-  /** Thứ tự kế tiếp trong vị trí: lớn nhất hiện có + 1 (vị trí trống thì 0). */
-  private nextOrder(positionId: number | null | undefined): number {
-    const images = this.positions().find(position => position.id === positionId)?.images ?? [];
-    return images.reduce((max, image) => Math.max(max, (image.displayOrder ?? -1) + 1), 0);
   }
 
   private endAfterStart(control: AbstractControl): ValidationErrors | null {

@@ -50,6 +50,7 @@ export function bannerStatus(banner: IGalleryBanner, positionActive: boolean | n
  * Sửa tay: trang quản lý banner thay cho bảng JHipster. Lấy mọi vị trí kèm mọi ảnh một lần (GET /api/galleries/with-images,
  * vài chục banner nên không cần phân trang), lọc theo vị trí, trạng thái, tên ngay trên trình duyệt. Bộ lọc nằm trên URL
  * (?position=&status=&q=) để tải lại hay gửi link vẫn giữ nguyên.
+ * Thứ tự (2026-12-01): chọn một vị trí rồi kéo thả thẻ banner; banner mới tự đứng đầu (backend GalleryOrderService).
  */
 @Component({
   selector: 'jhi-gallery-image',
@@ -67,6 +68,10 @@ export class GalleryImage implements OnInit {
   readonly loadError = signal(false);
   /** Banner đang bật/tắt (khóa công tắc trong lúc chờ server). */
   readonly toggling = signal<number | null>(null);
+  /** Banner đang kéo, và thứ tự tạm (id) trong lúc kéo: thả ra mới lưu. */
+  readonly dragId = signal<number | null>(null);
+  readonly dragOrder = signal<number[] | null>(null);
+  readonly savingOrder = signal(false);
 
   readonly positionFilter = signal<number | null>(null);
   readonly statusFilter = signal<BannerStatus | null>(null);
@@ -101,8 +106,22 @@ export class GalleryImage implements OnInit {
 
   readonly visible = computed(() => {
     const status = this.statusFilter();
-    return status === null ? this.inPosition() : this.inPosition().filter(banner => banner.status === status);
+    const shown = status === null ? this.inPosition() : this.inPosition().filter(banner => banner.status === status);
+    const order = this.dragOrder();
+    if (!order) {
+      return shown;
+    }
+    const byId = new Map(shown.map(banner => [banner.id, banner]));
+    return order.map(id => byId.get(id)).filter((banner): banner is BannerRow => !!banner);
   });
+
+  /**
+   * Kéo thả được khi đang xem một vị trí, đủ mọi banner của vị trí (không lọc trạng thái, không tìm tên): thứ tự tính
+   * trong từng vị trí, xếp khi đang ẩn bớt banner thì không biết banner ẩn đứng đâu.
+   */
+  readonly canReorder = computed(
+    () => this.canEdit() && this.positionFilter() !== null && this.statusFilter() === null && !this.search().trim(),
+  );
 
   /** Số banner theo trạng thái trong phạm vi vị trí đang chọn. */
   readonly statusCounts = computed(() => {
@@ -195,6 +214,63 @@ export class GalleryImage implements OnInit {
     }
   }
 
+  onDragStart(event: DragEvent, banner: BannerRow): void {
+    if (!this.canReorder() || this.savingOrder()) {
+      event.preventDefault();
+      return;
+    }
+    this.dragId.set(banner.id);
+    this.dragOrder.set(this.visible().map(item => item.id));
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', String(banner.id));
+    }
+  }
+
+  /** Kéo qua một thẻ khác: chuyển banner đang kéo vào chỗ thẻ đó (các thẻ khác dồn chỗ ngay, nhìn thấy trước khi thả). */
+  onDragEnter(target: BannerRow): void {
+    const dragged = this.dragId();
+    const order = this.dragOrder();
+    if (dragged === null || !order || dragged === target.id) {
+      return;
+    }
+    const next = order.filter(id => id !== dragged);
+    next.splice(order.indexOf(target.id), 0, dragged);
+    this.dragOrder.set(next);
+  }
+
+  onDragOver(event: DragEvent): void {
+    if (this.dragId() !== null) {
+      event.preventDefault();
+      if (event.dataTransfer) {
+        event.dataTransfer.dropEffect = 'move';
+      }
+    }
+  }
+
+  /** Thả (hoặc kéo ra ngoài rồi buông): thứ tự đổi thì lưu, không thì thôi. */
+  onDragEnd(): void {
+    const order = this.dragOrder();
+    const positionId = this.positionFilter();
+    const before = this.inPosition().map(banner => banner.id);
+    this.dragId.set(null);
+    if (!order || positionId === null || order.join() === before.join()) {
+      this.dragOrder.set(null);
+      return;
+    }
+    this.saveOrder(positionId, order);
+  }
+
+  /** Nút "Lên đầu": như kéo banner về ô đầu tiên. */
+  moveToTop(banner: BannerRow): void {
+    const positionId = this.positionFilter();
+    if (!this.canReorder() || positionId === null || this.savingOrder()) {
+      return;
+    }
+    const ids = this.visible().map(item => item.id);
+    this.saveOrder(positionId, [banner.id, ...ids.filter(id => id !== banner.id)]);
+  }
+
   toggleActive(banner: BannerRow): void {
     this.toggling.set(banner.id);
     this.galleryImageService
@@ -207,6 +283,23 @@ export class GalleryImage implements OnInit {
     const modalRef = this.modalService.open(GalleryImageDeleteDialog, { size: 'lg', backdrop: 'static' });
     modalRef.componentInstance.galleryImage = { id: banner.id, title: banner.title };
     modalRef.closed.pipe(filter(reason => reason === ITEM_DELETED_EVENT)).subscribe(() => this.load());
+  }
+
+  /** Hiện ngay thứ tự mới, lưu lên server, rồi tải lại (lỗi thì tải lại để về thứ tự thật). */
+  private saveOrder(positionId: number, order: number[]): void {
+    this.positions.update(positions =>
+      positions.map(position =>
+        position.id === positionId
+          ? { ...position, images: position.images.map(image => ({ ...image, displayOrder: order.indexOf(image.id) + 1 })) }
+          : position,
+      ),
+    );
+    this.dragOrder.set(null);
+    this.savingOrder.set(true);
+    this.galleryService
+      .reorderImages(positionId, order)
+      .pipe(finalize(() => this.savingOrder.set(false)))
+      .subscribe({ next: () => this.load(), error: () => this.load() });
   }
 
   private navigate(change: Record<string, string | number | null>): void {

@@ -38,6 +38,11 @@ export class GalleryService extends GalleriesService {
     return this.http.get<IGalleryWithImages[]>(`${this.resourceUrl}/with-images`);
   }
 
+  /** Sửa tay (2026-12-01): kéo thả banner, gửi id mọi banner của vị trí theo thứ tự mới (đầu mảng hiện đầu tiên). */
+  reorderImages(positionId: number, imageIds: number[]): Observable<unknown> {
+    return this.http.put(`${this.resourceUrl}/${positionId}/image-order`, imageIds);
+  }
+
   create(gallery: NewGallery): Observable<IGallery> {
     return this.http.post<IGallery>(this.resourceUrl, gallery);
   }

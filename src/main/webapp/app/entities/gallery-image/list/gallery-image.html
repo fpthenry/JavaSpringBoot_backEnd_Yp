@@ -105,6 +105,28 @@
     </div>
   </div>
 
+  @if (canEdit() && !loadError() && banners().length > 0) {
+    <div class="order-hint small mb-3" [class.ready]="canReorder()" data-cy="orderHint">
+      <fa-icon [icon]="canReorder() ? 'grip-vertical' : 'circle-info'" />&nbsp;
+      @if (canReorder()) {
+        <span jhiTranslate="javaSpringBootBackEndApp.galleryImage.board.dragHint"
+          >Kéo thả banner để đổi thứ tự hiển thị trên website (ô số 1 hiện đầu tiên). Banner mới thêm tự đứng đầu.</span
+        >
+        @if (savingOrder()) {
+          <fa-icon icon="sync" animation="spin" class="ms-1" />
+        }
+      } @else if (positionFilter() === null) {
+        <span jhiTranslate="javaSpringBootBackEndApp.galleryImage.board.pickPositionToSort"
+          >Chọn một vị trí ở trên để kéo thả sắp xếp thứ tự banner. Banner mới thêm tự đứng đầu.</span
+        >
+      } @else {
+        <span jhiTranslate="javaSpringBootBackEndApp.galleryImage.board.clearFilterToSort"
+          >Bỏ lọc trạng thái và ô tìm kiếm để kéo thả sắp xếp thứ tự.</span
+        >
+      }
+    </div>
+  }
+
   @if (loadError()) {
     <div class="alert alert-danger" jhiTranslate="javaSpringBootBackEndApp.galleryImage.board.loadError">
       Không tải được danh sách banner.
@@ -124,11 +146,32 @@
     </div>
   } @else {
     <div class="banner-grid" id="entities">
-      @for (banner of visible(); track banner.id) {
-        <article class="banner-card surface" data-cy="entityTable" [class.dimmed]="banner.status !== 'showing'">
-          <a class="banner-thumb" [routerLink]="canEdit() ? ['/gallery-image', banner.id, 'edit'] : ['/gallery-image', banner.id, 'view']">
+      @for (banner of visible(); track banner.id; let index = $index) {
+        <article
+          class="banner-card surface"
+          data-cy="entityTable"
+          [class.dimmed]="banner.status !== 'showing'"
+          [class.sortable]="canReorder()"
+          [class.dragging]="dragId() === banner.id"
+          [attr.draggable]="canReorder() && !savingOrder() ? 'true' : null"
+          (dragstart)="onDragStart($event, banner)"
+          (dragenter)="onDragEnter(banner)"
+          (dragover)="onDragOver($event)"
+          (drop)="$event.preventDefault()"
+          (dragend)="onDragEnd()"
+        >
+          <a
+            class="banner-thumb"
+            draggable="false"
+            [routerLink]="canEdit() ? ['/gallery-image', banner.id, 'edit'] : ['/gallery-image', banner.id, 'view']"
+          >
+            @if (canReorder()) {
+              <span class="order-badge" [title]="'javaSpringBootBackEndApp.galleryImage.board.dragHandle' | translate">
+                <fa-icon icon="grip-vertical" />&nbsp;{{ index + 1 }}
+              </span>
+            }
             @if (banner.previewUrl) {
-              <img [src]="banner.previewUrl" [alt]="banner.altText || banner.title || ''" loading="lazy" />
+              <img [src]="banner.previewUrl" [alt]="banner.altText || banner.title || ''" loading="lazy" draggable="false" />
             } @else {
               <span class="no-image"><fa-icon icon="image" size="2x" /></span>
             }
@@ -179,6 +222,18 @@
             }
           </div>
           <div class="banner-actions" *jhiHasAnyAuthority="editAuthorities">
+            @if (canReorder() && index > 0) {
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-secondary"
+                data-cy="moveToTopButton"
+                [disabled]="savingOrder()"
+                (click)="moveToTop(banner)"
+                [title]="'javaSpringBootBackEndApp.galleryImage.board.moveToTop' | translate"
+              >
+                <fa-icon icon="arrow-up" />
+              </button>
+            }
             <a class="btn btn-sm btn-outline-primary" data-cy="entityEditButton" [routerLink]="['/gallery-image', banner.id, 'edit']">
               <fa-icon icon="pencil-alt" />&nbsp;<span jhiTranslate="entity.action.edit">Sửa</span>
             </a>

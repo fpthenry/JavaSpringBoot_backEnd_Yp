@@ -4,6 +4,7 @@ import com.mycompany.myapp.repository.GalleryImageRepository;
 import com.mycompany.myapp.security.UploadedImageTypes;
 import com.mycompany.myapp.service.GalleryImageQueryService;
 import com.mycompany.myapp.service.GalleryImageService;
+import com.mycompany.myapp.service.GalleryOrderService;
 import com.mycompany.myapp.service.criteria.GalleryImageCriteria;
 import com.mycompany.myapp.service.dto.GalleryImageDTO;
 import com.mycompany.myapp.web.rest.errors.BadRequestAlertException;
@@ -47,14 +48,18 @@ public class GalleryImageResource {
 
     private final GalleryImageQueryService galleryImageQueryService;
 
+    private final GalleryOrderService galleryOrderService;
+
     public GalleryImageResource(
         GalleryImageService galleryImageService,
         GalleryImageRepository galleryImageRepository,
-        GalleryImageQueryService galleryImageQueryService
+        GalleryImageQueryService galleryImageQueryService,
+        GalleryOrderService galleryOrderService
     ) {
         this.galleryImageService = galleryImageService;
         this.galleryImageRepository = galleryImageRepository;
         this.galleryImageQueryService = galleryImageQueryService;
+        this.galleryOrderService = galleryOrderService;
     }
 
     /**
@@ -73,6 +78,9 @@ public class GalleryImageResource {
             throw new BadRequestAlertException("A new galleryImage cannot already have an ID", ENTITY_NAME, "idexists");
         }
         galleryImageDTO = galleryImageService.save(galleryImageDTO);
+        // Sửa tay (2026-12-01): banner mới luôn đứng đầu vị trí, thứ tự đổi bằng kéo thả (GalleryOrderService).
+        galleryOrderService.placeFirst(galleryImageDTO.getId());
+        galleryImageDTO.setDisplayOrder(1);
         return ResponseEntity.created(new URI("/api/gallery-images/" + galleryImageDTO.getId()))
             .headers(HeaderUtil.createEntityCreationAlert(applicationName, true, ENTITY_NAME, galleryImageDTO.getId().toString()))
             .body(galleryImageDTO);
@@ -106,7 +114,15 @@ public class GalleryImageResource {
             throw new BadRequestAlertException("Entity not found", ENTITY_NAME, "idnotfound");
         }
 
+        // Sửa tay (2026-12-01): thứ tự chỉ đổi bằng kéo thả. Giữ thứ tự đang lưu (form mở lâu có thể mang số cũ, ghi đè
+        // lên thứ tự vừa kéo thả); chuyển sang vị trí khác thì đứng đầu vị trí mới.
+        Long oldGallery = galleryOrderService.galleryOf(id).orElse(null);
+        galleryOrderService.displayOrderOf(id).ifPresent(galleryImageDTO::setDisplayOrder);
         galleryImageDTO = galleryImageService.update(galleryImageDTO);
+        if (galleryImageDTO.getGallery() != null && !Objects.equals(oldGallery, galleryImageDTO.getGallery().getId())) {
+            galleryOrderService.placeFirst(id);
+            galleryImageDTO.setDisplayOrder(1);
+        }
         return ResponseEntity.ok()
             .headers(HeaderUtil.createEntityUpdateAlert(applicationName, true, ENTITY_NAME, galleryImageDTO.getId().toString()))
             .body(galleryImageDTO);

@@ -55,7 +55,12 @@
         "toggle": "Bật/tắt banner",
         "now": "Ngay",
         "noEnd": "Không giới hạn",
-        "always": "Luôn hiển thị"
+        "always": "Luôn hiển thị",
+        "dragHint": "Kéo thả banner để đổi thứ tự hiển thị trên website (ô số 1 hiện đầu tiên). Banner mới thêm tự đứng đầu.",
+        "pickPositionToSort": "Chọn một vị trí ở trên để kéo thả sắp xếp thứ tự banner. Banner mới thêm tự đứng đầu.",
+        "clearFilterToSort": "Bỏ lọc trạng thái và ô tìm kiếm để kéo thả sắp xếp thứ tự.",
+        "dragHandle": "Thứ tự hiển thị: kéo thả thẻ để đổi",
+        "moveToTop": "Đưa lên đầu"
       },
       "form": {
         "createTitle": "Thêm banner",

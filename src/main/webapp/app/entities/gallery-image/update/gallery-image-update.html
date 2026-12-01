@@ -219,22 +219,9 @@
                 >
               </div>
             </div>
+            <!-- Sửa tay (2026-12-01): bỏ ô nhập "Thứ tự": banner mới tự đứng đầu, đổi thứ tự bằng kéo thả ở trang danh sách. -->
             <div class="row g-3">
-              <div class="col-sm-4">
-                <label class="form-label" for="field_displayOrder" jhiTranslate="javaSpringBootBackEndApp.galleryImage.displayOrder"
-                  >Thứ tự</label
-                >
-                <input
-                  type="number"
-                  class="form-control"
-                  id="field_displayOrder"
-                  data-cy="displayOrder"
-                  formControlName="displayOrder"
-                  min="0"
-                  [placeholder]="'javaSpringBootBackEndApp.galleryImage.form.autoOrder' | translate"
-                />
-              </div>
-              <div class="col-sm-8">
+              <div class="col-12">
                 <label class="form-label" for="field_altText" jhiTranslate="javaSpringBootBackEndApp.galleryImage.altText"
                   >Mô tả ảnh (alt)</label
                 >

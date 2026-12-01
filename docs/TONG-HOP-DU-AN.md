@@ -2755,6 +2755,37 @@ Trang soạn bài (`/blog-post/new`, `/blog-post/{id}/edit`, file `entities/blog
 
 **Lên máy chủ:** thay `app.jar` (Liquibase tự tạo bảng `blog_image`, changeset `20261130100000-1`) và pull + build FE.
 
+### 16.15 Banner: banner mới đứng đầu, kéo thả để đổi thứ tự (2026-12-01)
+
+**Trước:** form banner có ô số "Thứ tự" (nhỏ đứng trước). Banner mới được xếp **cuối** vị trí. Muốn đổi chỗ thì phải sửa số từng banner. Dữ liệu cũ có nhiều banner trùng số: footer_banner 18 banner nhưng chỉ có 15 số khác nhau.
+
+**Bây giờ:**
+- **Banner mới luôn đứng đầu** vị trí của nó. Các banner khác giữ thứ tự, lùi xuống một bậc. Chuyển banner sang vị trí khác cũng vậy: banner đứng đầu vị trí mới.
+- **Kéo thả:** ở trang Banner, chọn một vị trí (ô ở trên) rồi kéo thẻ banner vào chỗ mong muốn.
+  - Các thẻ khác dồn chỗ ngay khi kéo qua; thả ra mới lưu.
+  - Mỗi thẻ có số thứ tự (1 = hiện đầu tiên trên website) và nút ↑ "Đưa lên đầu".
+- Kéo thả chỉ bật khi đang xem **một vị trí, không lọc trạng thái, không tìm tên**. Thứ tự tính trong từng vị trí; khi đang ẩn bớt banner thì không biết banner ẩn đứng đâu. Trang có dòng hướng dẫn cho từng trường hợp.
+- Form thêm/sửa banner **bỏ ô "Thứ tự"**.
+- Mỗi lần đổi, cả vị trí được đánh số lại 1, 2, 3…, nên số trùng cũ tự hết dần.
+
+**Backend:**
+- `GalleryOrderService` và `GalleryOrderRepository`: chỉ đọc/ghi id và thứ tự, không tải ảnh nhị phân.
+- `PUT /api/galleries/{id}/image-order`: body là mảng id **mọi** banner của vị trí theo thứ tự mới. Thiếu, thừa hay trùng id → 409 ("tải lại trang rồi kéo lại"), không xếp sai khi người khác vừa thêm/xóa banner. Quyền như sửa banner (ADMIN, BANNER_EDIT).
+- `POST /api/gallery-images`: lưu xong thì `placeFirst`.
+- `PUT /api/gallery-images/{id}`: **giữ thứ tự đang lưu**, bỏ qua số gửi lên, để form mở lâu không ghi đè thứ tự vừa kéo thả. Đổi vị trí thì `placeFirst`.
+- `PATCH` (công tắc bật/tắt) không đổi.
+- API công khai không đổi: vẫn xếp theo `display_order, id`.
+
+**Lưu ý:** kéo thả dùng HTML5 drag & drop, chạy trên máy tính. Trên điện thoại dùng nút ↑ "Đưa lên đầu".
+
+**Kiểm tra:**
+- `GalleryOrderServiceTest` (3 test): banner mới lên đầu, đánh số lại, từ chối danh sách cũ.
+- `GalleryImageResourceIT` qua 58/58: tạo mới → thứ tự 1; PUT giữ thứ tự cũ.
+- Spec Angular của trang danh sách và form banner qua 36/36: kéo thả, "Đưa lên đầu", chỉ kéo được khi xem một vị trí.
+- `PUT …/image-order` không đăng nhập → 401.
+
+**Lên máy chủ:** chỉ cần thay `app.jar` (không có bảng mới). FE Next.js không đổi.
+
 ## 17. Nhập doanh nghiệp từ nguồn ngoài (clone dữ liệu)
 
 > Làm 2026-10-26. Nhập doanh nghiệp từ **file Excel/CSV** hoặc **API của bên thứ ba**, kiểm tra trùng với 1,86 triệu doanh nghiệp đang có, đánh dấu nguồn trong DB. Code: `service/listingimport/`, REST `ListingImportResource`, changelog `20261026090000_listing_import.xml`.

@@ -208,6 +208,8 @@ class GalleryImageResourceIT {
         assertIncrementedRepositoryCount(databaseSizeBeforeCreate);
         var returnedGalleryImage = galleryImageMapper.toEntity(returnedGalleryImageDTO);
         assertGalleryImageUpdatableFieldsEquals(returnedGalleryImage, getPersistedGalleryImage(returnedGalleryImage));
+        // Sửa tay (2026-12-01): banner mới luôn đứng đầu vị trí
+        assertThat(returnedGalleryImageDTO.getDisplayOrder()).isEqualTo(1);
 
         insertedGalleryImage = returnedGalleryImage;
     }
@@ -866,6 +868,9 @@ class GalleryImageResourceIT {
                     .content(om.writeValueAsBytes(galleryImageDTO))
             )
             .andExpect(status().isOk());
+
+        // Sửa tay (2026-12-01): PUT giữ thứ tự đang lưu, thứ tự chỉ đổi bằng kéo thả (GalleryOrderService)
+        updatedGalleryImage.setDisplayOrder(DEFAULT_DISPLAY_ORDER);
 
         // Validate the GalleryImage in the database
         assertSameRepositoryCount(databaseSizeBeforeUpdate);

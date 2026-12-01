@@ -87,7 +87,7 @@ describe('GalleryImage Update Component (form banner tinh gọn)', () => {
     expect(comp.endDate.valid).toBe(true);
   });
 
-  it('saves a new banner with day bounds, next order and alt from the name', () => {
+  it('saves a new banner with day bounds, order 1 (backend puts it first) and alt from the name', () => {
     const create = vi.spyOn(galleryImageService, 'create').mockReturnValue(new Subject<IGalleryImage>());
     comp.ngOnInit();
     fill();
@@ -100,7 +100,7 @@ describe('GalleryImage Update Component (form banner tinh gọn)', () => {
     const payload = create.mock.calls[0][0];
     expect(payload.title).toBe('Khuyến mãi Tết');
     expect(payload.altText).toBe('Khuyến mãi Tết');
-    expect(payload.displayOrder).toBe(5);
+    expect(payload.displayOrder).toBe(1);
     expect(payload.active).toBe(true);
     expect(payload.startAt?.format('YYYY-MM-DD HH:mm')).toBe('2026-12-01 00:00');
     expect(payload.endAt?.format('YYYY-MM-DD HH:mm:ss')).toBe('2026-12-31 23:59:59');
@@ -118,7 +118,7 @@ describe('GalleryImage Update Component (form banner tinh gọn)', () => {
     const payload = create.mock.calls[0][0];
     expect(payload.startAt).toBeNull();
     expect(payload.endAt).toBeNull();
-    expect(payload.displayOrder).toBe(0);
+    expect(payload.displayOrder).toBe(1);
   });
 
   it('edit: loads dates and keeps the existing order', () => {

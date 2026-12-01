@@ -55,7 +55,12 @@
         "toggle": "Turn banner on/off",
         "now": "Now",
         "noEnd": "No end date",
-        "always": "Always shown"
+        "always": "Always shown",
+        "dragHint": "Drag and drop banners to change their order on the website (number 1 shows first). New banners are placed first.",
+        "pickPositionToSort": "Pick a position above to drag and drop banners into order. New banners are placed first.",
+        "clearFilterToSort": "Clear the status filter and search to drag and drop.",
+        "dragHandle": "Display order: drag the card to change",
+        "moveToTop": "Move to top"
       },
       "form": {
         "createTitle": "Add banner",

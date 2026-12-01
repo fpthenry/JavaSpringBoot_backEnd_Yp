@@ -1,4 +1,6 @@
 import {
+  faGripVertical,
+  faArrowUp,
   faFolder,
   faHeartPulse,
   faUserShield,
@@ -100,6 +102,9 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 
 export const fontAwesomeIcons = [
+  // Sửa tay (2026-12-01): kéo thả thứ tự banner (entities/gallery-image/list)
+  faGripVertical,
+  faArrowUp,
   faFolder,
   faHeartPulse,
   faUserShield,
