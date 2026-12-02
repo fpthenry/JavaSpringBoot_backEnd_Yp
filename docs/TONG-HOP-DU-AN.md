@@ -2786,6 +2786,56 @@ Trang soạn bài (`/blog-post/new`, `/blog-post/{id}/edit`, file `entities/blog
 
 **Lên máy chủ:** chỉ cần thay `app.jar` (không có bảng mới). FE Next.js không đổi.
 
+### 16.16 Đồng bộ WordPress an toàn, có trang quản trị (2026-12-02)
+
+**Bối cảnh:** nhân viên vẫn sửa trên WordPress cũ sau khi chuyển dữ liệu. Đếm trên `ypvn_25_db` (server 2.200, sửa từ 01/10/2026): 74 bài viết, 2 doanh nghiệp, 2 vị trí banner. Doanh nghiệp và banner nhập tay trên trang quản trị. Bài viết dùng chức năng đồng bộ ([mục 11.2](#112-đồng-bộ-từ-wordpress)).
+
+Trước đây chức năng đó **ghi đè mọi thứ** theo id WordPress: bài đã sửa trên hệ thống mới (ảnh đại diện, nội dung, thẻ), tên/đường dẫn/danh mục cha của danh mục và thẻ. Nó cũng chỉ gọi được qua API.
+
+**Quy tắc mới** (`WordPressPostSyncService`):
+- **Bài viết:**
+  - bài mới: thêm;
+  - bài đã có: so `modified_gmt` của WordPress với `updated_at` ở hệ thống mới, đến từng giây (`decide`):
+    - WordPress sửa sau → cập nhật (`UPDATED`);
+    - bằng nhau → bỏ qua (`UNCHANGED`);
+    - hệ thống mới sửa sau → **giữ nguyên** (`KEPT_LOCAL`).
+
+  Lần đồng bộ trước ghi `updated_at` = `modified_gmt`; trang soạn bài ghi giờ lưu. Từ khóa SEO và lượt xem không bao giờ bị đổi.
+- **Danh mục, thẻ:** chỉ **thêm mới**, cái đã có giữ nguyên. Danh mục cha chỉ gán cho danh mục vừa tạo.
+- **Tạo trên hệ thống mới trước:** danh mục, thẻ, bài chưa có id WordPress mà **trùng đường dẫn** thì được nối id WordPress vào, không tạo bản trùng. Bài thì áp dụng tiếp quy tắc so thời gian.
+- **Tìm kiếm:** reindex Elasticsearch chỉ khi có thêm hoặc cập nhật.
+
+**Trang quản trị** `/wordpress-sync` (menu Nội dung → **Đồng bộ WordPress**, chỉ admin):
+- nút **Chạy đồng bộ**, tiến độ theo giai đoạn (hỏi lại mỗi 2 giây);
+- 4 ô đếm: thêm mới / cập nhật / giữ bản mới / không đổi. Bấm ô để lọc danh sách;
+- bảng bài thay đổi (tối đa 500), có link sang trang sửa bài, kèm thời điểm sửa ở hai bên;
+- nếu người khác đang chạy (409) thì trang theo dõi luôn job đó.
+
+API giữ nguyên `POST/GET /api/admin/wordpress/sync-posts`. Trạng thái trả về đổi field: `categoriesExisting`, `tagsExisting`, `postsUnchanged`, `postsKeptLocal`, `changes`. Kết quả chỉ giữ trong bộ nhớ; khởi động lại backend là mất.
+
+**Kiểm tra:**
+- **Chạy thử khô trên DB dev:** so `modified_gmt` của 2.505 bài WordPress (REST, `_fields=id,modified_gmt`) với `blog_post.updated_at`. Kết quả 2.485 khớp từng giây (không đổi), 20 bài mới, 0 bài bị đè.
+- `WordPressPostSyncServiceTest` 12/12 (thêm 7 test cho quy tắc và bộ đếm).
+- `wordpress-sync.spec.ts` 4/4.
+- API không đăng nhập → 401.
+
+**Không nối backend dev vào DB server** để đồng bộ. Lý do:
+- `liquibase contexts: dev, faker` sẽ nạp dữ liệu giả;
+- Elasticsearch dev là `localhost`;
+- devtools khởi động lại giữa chừng khi build;
+- repo công khai, không được để mật khẩu DB server trên máy dev.
+
+Đúng cách: đưa `app.jar` lên server rồi bấm chạy trên trang quản trị của server.
+
+**Lỗi emoji to bự trên trang bài (FE, sửa 2026-12-02):**
+- Bài dán từ Facebook có emoji là **ảnh 16×16** (`static.xx.fbcdn.net/images/emoji.php/…`, có `alt="🔥"`). WordPress cũng đổi emoji thành ảnh (`s.w.org/images/core/emoji`, class `emoji`/`wp-smiley`).
+- `fixImg` của trang `/blog/[slug]` gắn `w-full` cho **mọi** ảnh, nên 🔥 bị kéo rộng cả khung, mờ. Trang quản trị không gắn class này nên vẫn đúng.
+- Nay dùng `src/lib/blog/content-images.ts` (`fixContentImg`):
+  - ảnh emoji có alt → thay bằng ký tự emoji (nét, đúng cỡ chữ, không tải ảnh từ Facebook);
+  - ảnh nhỏ (cạnh ≤ 48 px) → giữ cỡ gốc, nằm cùng dòng;
+  - ảnh minh họa → như cũ.
+- Thử trên nội dung thật của bài "Chính thức mở cổng bình chọn…": 13/13 ảnh emoji thành chữ.
+
 ## 17. Nhập doanh nghiệp từ nguồn ngoài (clone dữ liệu)
 
 > Làm 2026-10-26. Nhập doanh nghiệp từ **file Excel/CSV** hoặc **API của bên thứ ba**, kiểm tra trùng với 1,86 triệu doanh nghiệp đang có, đánh dấu nguồn trong DB. Code: `service/listingimport/`, REST `ListingImportResource`, changelog `20261026090000_listing_import.xml`.

@@ -1,0 +1,47 @@
+{
+  "wordpressSync": {
+    "title": "Đồng bộ WordPress",
+    "refresh": "Tải lại trạng thái",
+    "run": "Chạy đồng bộ",
+    "running": "Đang đồng bộ...",
+    "rulesTitle": "Lấy bài viết mới từ WordPress cũ (yp.com.vn), an toàn với dữ liệu đã sửa:",
+    "ruleNew": "Bài mới trên WordPress: thêm vào.",
+    "ruleUpdate": "Bài đã có: chỉ cập nhật khi WordPress sửa sau lần sửa cuối trên hệ thống mới. Bài bạn sửa ở đây sau đó được giữ nguyên.",
+    "ruleTerms": "Danh mục, thẻ: chỉ thêm cái mới, không đổi cái đã có.",
+    "ruleSafe": "Không xóa gì. Từ khóa SEO, lượt xem không bị đổi. Chạy lại bao nhiêu lần cũng được.",
+    "idle": "Chưa chạy lần nào từ khi backend khởi động.",
+    "phase": {
+      "starting": "Đang bắt đầu",
+      "categories": "Đang đọc danh mục",
+      "tags": "Đang đọc thẻ",
+      "posts": "Đang đọc bài viết",
+      "reindex": "Đang cập nhật tìm kiếm",
+      "done": "Xong"
+    },
+    "done": "Xong",
+    "failed": "Lỗi",
+    "startedAt": "Bắt đầu {{ at }}",
+    "finishedAt": "xong {{ at }}",
+    "count": {
+      "created": "Bài thêm mới",
+      "updated": "Bài cập nhật theo WordPress",
+      "keptLocal": "Giữ bản hệ thống mới",
+      "unchanged": "Không đổi"
+    },
+    "summary": "WordPress có {{ total }} bài đã xuất bản. Danh mục mới: {{ categories }}, thẻ mới: {{ tags }}. Bài chỉ có ở hệ thống mới: {{ localOnly }}.",
+    "table": {
+      "action": "Kết quả",
+      "title": "Bài viết",
+      "wordPressModified": "Sửa trên WordPress",
+      "localUpdated": "Sửa trên hệ thống mới"
+    },
+    "action": {
+      "CREATED": "Thêm mới",
+      "UPDATED": "Cập nhật",
+      "KEPT_LOCAL": "Giữ bản mới",
+      "UNCHANGED": "Không đổi"
+    },
+    "truncated": "Chỉ hiện 500 bài đầu tiên.",
+    "noChanges": "Không có bài nào cần thêm hay cập nhật."
+  }
+}

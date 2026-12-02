@@ -66,6 +66,8 @@ export const MENU_GROUPS: MenuGroup[] = [
       { label: 'global.menu.entities.blogPost', icon: 'newspaper', link: '/blog-post', authorities: canViewAuthorities('post') },
       { label: 'global.menu.entities.blogCategory', icon: 'folder', link: '/blog-category', authorities: canViewAuthorities('post') },
       { label: 'global.menu.entities.tag', icon: 'tags', link: '/tag', authorities: canViewAuthorities('post') },
+      // Sửa tay (2026-12-02): lấy bài viết mới từ WordPress cũ
+      { label: 'global.menu.entities.wordpressSync', icon: 'cloud-arrow-down', link: '/wordpress-sync', adminOnly: true },
       {
         label: 'global.menu.entities.galleryGroup',
         icon: 'images',

@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 
 import { userRouteAccessService } from 'app/core/auth';
 import { canViewAuthorities } from 'app/shared/auth/permissions';
+import { Authority } from 'app/shared/jhipster/constants';
 
 const routes: Routes = [
   {
@@ -91,6 +92,14 @@ const routes: Routes = [
     data: { authorities: canViewAuthorities('listing') },
     canActivate: [userRouteAccessService],
     loadComponent: () => import('./search-pin/search-pin').then(m => m.SearchPin),
+  },
+  {
+    // Sửa tay (2026-12-02): đồng bộ bài viết, danh mục, thẻ từ WordPress cũ (API /api/admin/** chỉ ROLE_ADMIN)
+    path: 'wordpress-sync',
+    title: 'wordpressSync.title',
+    data: { authorities: [Authority.ADMIN] },
+    canActivate: [userRouteAccessService],
+    loadComponent: () => import('./wordpress-sync/wordpress-sync').then(m => m.WordPressSync),
   },
   // jhipster-needle-add-entity-route - JHipster will add entity modules routes here
 ];

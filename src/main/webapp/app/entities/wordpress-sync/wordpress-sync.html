@@ -1,0 +1,163 @@
+<div class="mx-auto" style="max-width: 1100px">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h2 class="mb-0 me-auto" jhiTranslate="wordpressSync.title">Đồng bộ WordPress</h2>
+    <button type="button" class="btn btn-outline-secondary" (click)="refresh()" [title]="'wordpressSync.refresh' | translate">
+      <fa-icon icon="sync" [animation]="running() ? 'spin' : undefined" />
+    </button>
+    <button type="button" class="btn btn-primary" (click)="run()" [disabled]="running() || starting()" data-cy="runSync">
+      <fa-icon icon="cloud-arrow-down" />&nbsp;
+      @if (running()) {
+        <span jhiTranslate="wordpressSync.running">Đang đồng bộ...</span>
+      } @else {
+        <span jhiTranslate="wordpressSync.run">Chạy đồng bộ</span>
+      }
+    </button>
+  </div>
+  <jhi-alert-error />
+
+  <div class="alert alert-light border small">
+    <div class="fw-semibold mb-1" jhiTranslate="wordpressSync.rulesTitle">
+      Lấy bài viết mới từ WordPress cũ (yp.com.vn), an toàn với dữ liệu đã sửa:
+    </div>
+    <ul class="mb-0 ps-3">
+      <li jhiTranslate="wordpressSync.ruleNew">Bài mới trên WordPress: thêm vào.</li>
+      <li jhiTranslate="wordpressSync.ruleUpdate">
+        Bài đã có: chỉ cập nhật khi WordPress sửa sau lần sửa cuối trên hệ thống mới. Bài bạn sửa ở đây sau đó được giữ nguyên.
+      </li>
+      <li jhiTranslate="wordpressSync.ruleTerms">Danh mục, thẻ: chỉ thêm cái mới, không đổi cái đã có.</li>
+      <li jhiTranslate="wordpressSync.ruleSafe">Không xóa gì. Từ khóa SEO, lượt xem không bị đổi. Chạy lại bao nhiêu lần cũng được.</li>
+    </ul>
+  </div>
+
+  @if (status(); as s) {
+    @if (s.state === 'IDLE') {
+      <p class="text-body-secondary" jhiTranslate="wordpressSync.idle">Chưa chạy lần nào từ khi backend khởi động.</p>
+    } @else {
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-3 small" data-cy="syncState">
+        @switch (s.state) {
+          @case ('RUNNING') {
+            <span class="badge text-bg-primary">
+              <fa-icon icon="sync" animation="spin" />&nbsp;{{ 'wordpressSync.phase.' + (s.phase ?? 'starting') | translate }}
+            </span>
+          }
+          @case ('DONE') {
+            <span class="badge text-bg-success" jhiTranslate="wordpressSync.done">Xong</span>
+          }
+          @case ('FAILED') {
+            <span class="badge text-bg-danger" jhiTranslate="wordpressSync.failed">Lỗi</span>
+          }
+        }
+        <span class="text-body-secondary">
+          {{ 'wordpressSync.startedAt' | translate: { at: time(s.startedAt) } }}
+          @if (s.finishedAt) {
+            · {{ 'wordpressSync.finishedAt' | translate: { at: time(s.finishedAt) } }}
+          }
+        </span>
+      </div>
+      @if (s.error) {
+        <div class="alert alert-danger small" data-cy="syncError">{{ s.error }}</div>
+      }
+
+      <div class="row g-2 mb-3">
+        <div class="col-6 col-md-3">
+          <button
+            type="button"
+            class="card w-100 text-start p-2"
+            [class.border-success]="actionFilter() === 'CREATED'"
+            (click)="setFilter('CREATED')"
+          >
+            <span class="small text-body-secondary" jhiTranslate="wordpressSync.count.created">Bài thêm mới</span>
+            <span class="fs-4 fw-bold text-success" data-cy="postsCreated">{{ s.postsCreated }}</span>
+          </button>
+        </div>
+        <div class="col-6 col-md-3">
+          <button
+            type="button"
+            class="card w-100 text-start p-2"
+            [class.border-primary]="actionFilter() === 'UPDATED'"
+            (click)="setFilter('UPDATED')"
+          >
+            <span class="small text-body-secondary" jhiTranslate="wordpressSync.count.updated">Bài cập nhật theo WordPress</span>
+            <span class="fs-4 fw-bold text-primary" data-cy="postsUpdated">{{ s.postsUpdated }}</span>
+          </button>
+        </div>
+        <div class="col-6 col-md-3">
+          <button
+            type="button"
+            class="card w-100 text-start p-2"
+            [class.border-warning]="actionFilter() === 'KEPT_LOCAL'"
+            (click)="setFilter('KEPT_LOCAL')"
+          >
+            <span class="small text-body-secondary" jhiTranslate="wordpressSync.count.keptLocal">Giữ bản hệ thống mới</span>
+            <span class="fs-4 fw-bold text-warning" data-cy="postsKeptLocal">{{ s.postsKeptLocal }}</span>
+          </button>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="card p-2 h-100">
+            <span class="small text-body-secondary" jhiTranslate="wordpressSync.count.unchanged">Không đổi</span>
+            <span class="fs-4 fw-bold">{{ s.postsUnchanged }}</span>
+          </div>
+        </div>
+      </div>
+
+      <p class="small text-body-secondary">
+        {{
+          'wordpressSync.summary'
+            | translate
+              : {
+                  total: s.postsTotalInWordPress,
+                  categories: s.categoriesCreated,
+                  tags: s.tagsCreated,
+                  localOnly: s.postsOnlyInProject,
+                }
+        }}
+      </p>
+
+      @if (s.changes.length > 0) {
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle" data-cy="changes">
+            <thead>
+              <tr>
+                <th jhiTranslate="wordpressSync.table.action">Kết quả</th>
+                <th jhiTranslate="wordpressSync.table.title">Bài viết</th>
+                <th class="text-nowrap" jhiTranslate="wordpressSync.table.wordPressModified">Sửa trên WordPress</th>
+                <th class="text-nowrap" jhiTranslate="wordpressSync.table.localUpdated">Sửa trên hệ thống mới</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (change of changes(); track change.wpId) {
+                <tr>
+                  <td class="text-nowrap">
+                    <span
+                      class="badge"
+                      [class.text-bg-success]="change.action === 'CREATED'"
+                      [class.text-bg-primary]="change.action === 'UPDATED'"
+                      [class.text-bg-warning]="change.action === 'KEPT_LOCAL'"
+                    >
+                      {{ 'wordpressSync.action.' + change.action | translate }}
+                    </span>
+                  </td>
+                  <td>
+                    @if (change.id) {
+                      <a [routerLink]="['/blog-post', change.id, 'edit']">{{ change.title }}</a>
+                    } @else {
+                      {{ change.title }}
+                    }
+                    <span class="small text-body-tertiary">· WP {{ change.wpId }}</span>
+                  </td>
+                  <td class="small text-nowrap">{{ time(change.wordPressModified) }}</td>
+                  <td class="small text-nowrap">{{ time(change.localUpdated) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (s.changesTruncated) {
+          <p class="small text-body-secondary" jhiTranslate="wordpressSync.truncated">Chỉ hiện 500 bài đầu tiên.</p>
+        }
+      } @else if (finished()) {
+        <p class="text-body-secondary" jhiTranslate="wordpressSync.noChanges">Không có bài nào cần thêm hay cập nhật.</p>
+      }
+    }
+  }
+</div>

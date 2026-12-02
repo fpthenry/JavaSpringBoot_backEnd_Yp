@@ -9,6 +9,9 @@ import jakarta.persistence.EntityManager;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -17,7 +20,6 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -29,17 +31,39 @@ import tools.jackson.databind.JsonNode;
 /**
  * Đồng bộ bài viết, danh mục và thẻ từ WordPress (REST API công khai) sang BlogPost, BlogCategory, Tag.
  * <ul>
- *   <li>Thêm mới hoặc cập nhật theo id WordPress ({@code wpId}, {@code wpTermId}); <b>không xóa gì</b>.
- *   Chạy lại nhiều lần được.</li>
- *   <li>Thứ tự: danh mục (rồi gán cha) → thẻ → bài viết (mỗi trang 100 bài một transaction) → reindex Elasticsearch.</li>
+ *   <li>Theo id WordPress ({@code wpId}, {@code wpTermId}); <b>không xóa gì</b>, chạy lại nhiều lần được.</li>
+ *   <li>Sửa tay (2026-12-02), an toàn khi đã sửa dữ liệu trên hệ thống mới:
+ *     <ul>
+ *       <li>Danh mục, thẻ: chỉ <b>thêm mới</b>; cái đã có giữ nguyên (tên, đường dẫn, mô tả, danh mục cha sửa ở hệ thống mới
+ *       không bị đè). Danh mục/thẻ tạo trên hệ thống mới (chưa có id WordPress) trùng đường dẫn thì nối vào, không tạo trùng.</li>
+ *       <li>Bài viết: bài mới thì thêm; bài đã có chỉ cập nhật khi WordPress sửa <b>sau</b> lần sửa cuối ở hệ thống mới
+ *       ({@link #decide}); hệ thống mới sửa sau thì giữ nguyên. Từ khóa SEO và lượt xem không bao giờ bị đổi.</li>
+ *     </ul>
+ *   </li>
+ *   <li>Thứ tự: danh mục → thẻ → bài viết (mỗi trang 100 bài một transaction) → reindex Elasticsearch (chỉ khi có thay đổi).</li>
  *   <li>Chỉ đọc được bài đã xuất bản (bài nháp cần đăng nhập WordPress).</li>
- *   <li>Chạy nền trên một luồng riêng, chỉ một job tại một thời điểm.</li>
+ *   <li>Chạy nền trên một luồng riêng, chỉ một job tại một thời điểm. Trang quản trị: Đồng bộ WordPress.</li>
  * </ul>
  */
 @Service
 public class WordPressPostSyncService {
 
     private static final Logger LOG = LoggerFactory.getLogger(WordPressPostSyncService.class);
+
+    /** Số dòng tối đa trong danh sách bài thay đổi gửi về trang quản trị. */
+    static final int MAX_CHANGES = 500;
+
+    /** Việc làm với một bài WordPress. */
+    public enum PostAction {
+        /** Chưa có ở hệ thống mới: thêm. */
+        CREATED,
+        /** WordPress sửa sau hệ thống mới: cập nhật theo WordPress. */
+        UPDATED,
+        /** Không ai sửa từ lần đồng bộ trước: bỏ qua. */
+        UNCHANGED,
+        /** Hệ thống mới sửa sau WordPress: giữ bản của hệ thống mới. */
+        KEPT_LOCAL,
+    }
 
     private final WordPressClient client;
     private final EntityManager entityManager;
@@ -52,7 +76,7 @@ public class WordPressPostSyncService {
         return thread;
     });
     private final AtomicBoolean running = new AtomicBoolean(false);
-    private volatile SyncStatus status = SyncStatus.idle();
+    private volatile Progress progress = new Progress("IDLE");
 
     public WordPressPostSyncService(
         WordPressClient client,
@@ -71,13 +95,13 @@ public class WordPressPostSyncService {
         if (!running.compareAndSet(false, true)) {
             throw new IllegalStateException("Đang có job đồng bộ WordPress chạy");
         }
-        status = SyncStatus.started();
+        progress = new Progress("RUNNING");
         executor.submit(this::run);
-        return status;
+        return getStatus();
     }
 
     public SyncStatus getStatus() {
-        return status;
+        return progress.snapshot();
     }
 
     @PreDestroy
@@ -86,17 +110,20 @@ public class WordPressPostSyncService {
     }
 
     private void run() {
+        Progress p = progress;
         try {
-            syncCategories();
-            syncTags();
-            syncPosts();
-            status = status.with("reindex", s -> s);
-            startReindex();
-            status = status.finished(null);
-            LOG.info("Đồng bộ WordPress xong: {}", status);
+            syncCategories(p);
+            syncTags(p);
+            syncPosts(p);
+            if (p.hasChanges()) {
+                p.phase("reindex");
+                startReindex();
+            }
+            p.finish(null);
+            LOG.info("Đồng bộ WordPress xong: {}", p.snapshot());
         } catch (Exception e) {
             LOG.error("Đồng bộ WordPress lỗi", e);
-            status = status.finished(e.getClass().getSimpleName() + ": " + e.getMessage());
+            p.finish(e.getClass().getSimpleName() + ": " + e.getMessage());
         } finally {
             running.set(false);
         }
@@ -104,79 +131,91 @@ public class WordPressPostSyncService {
 
     // ---------------------------------------------------------------- danh mục
 
-    void syncCategories() {
-        status = status.with("categories", s -> s);
-        Map<Long, Long> parentByWpId = new HashMap<>();
-        Counter counter = new Counter();
+    void syncCategories(Progress p) {
+        p.phase("categories");
+        Map<Long, Long> parentOfCreated = new HashMap<>();
         client.forEachPage("/wp/v2/categories", null, page ->
             transaction.executeWithoutResult(tx -> {
                 Map<Long, BlogCategory> existing = findByWpIds(BlogCategory.class, "wpTermId", wpIds(page.items()));
                 for (JsonNode node : page.items()) {
                     long wpId = node.path("id").asLong();
-                    BlogCategory category = existing.get(wpId);
-                    boolean isNew = category == null;
-                    if (isNew) {
-                        category = new BlogCategory();
-                        category.setWpTermId(wpId);
+                    if (existing.containsKey(wpId)) {
+                        p.categoriesExisting++;
+                        continue;
                     }
+                    String slug = truncate(decodeSlug(text(node, "slug")), 255);
+                    BlogCategory local = findLocalOnlyBySlug(BlogCategory.class, "wpTermId", slug);
+                    if (local != null) {
+                        // Tạo trên hệ thống mới trước, cùng đường dẫn: nối id WordPress, giữ nguyên nội dung
+                        local.setWpTermId(wpId);
+                        p.categoriesExisting++;
+                        continue;
+                    }
+                    BlogCategory category = new BlogCategory();
+                    category.setWpTermId(wpId);
                     category.setName(truncate(unescape(text(node, "name")), 255));
-                    category.setSlug(truncate(decodeSlug(text(node, "slug")), 255));
+                    category.setSlug(slug);
                     category.setDescription(text(node, "description"));
                     category.setPostCount(node.path("count").asInt());
-                    if (isNew) {
-                        entityManager.persist(category);
-                    }
-                    counter.count(isNew);
+                    entityManager.persist(category);
+                    p.categoriesCreated++;
                     long parent = node.path("parent").asLong();
-                    parentByWpId.put(wpId, parent == 0 ? null : parent);
+                    if (parent != 0) {
+                        parentOfCreated.put(wpId, parent);
+                    }
                 }
                 entityManager.flush();
                 entityManager.clear();
             })
         );
-        // Lượt 2: gán cha khi đã có đủ danh mục
-        transaction.executeWithoutResult(tx -> {
-            Map<Long, BlogCategory> all = findByWpIds(BlogCategory.class, "wpTermId", parentByWpId.keySet());
-            parentByWpId.forEach((wpId, parentWpId) -> all.get(wpId).setParent(parentWpId == null ? null : all.get(parentWpId)));
-        });
-        status = status.with("categories", s -> s.withCategories(counter.created, counter.updated));
+        // Lượt 2: gán cha cho danh mục vừa tạo (cha có thể nằm ở trang sau)
+        if (!parentOfCreated.isEmpty()) {
+            transaction.executeWithoutResult(tx -> {
+                Set<Long> ids = new HashSet<>(parentOfCreated.keySet());
+                ids.addAll(parentOfCreated.values());
+                Map<Long, BlogCategory> all = findByWpIds(BlogCategory.class, "wpTermId", ids);
+                parentOfCreated.forEach((wpId, parentWpId) -> all.get(wpId).setParent(all.get(parentWpId)));
+            });
+        }
     }
 
     // ---------------------------------------------------------------- thẻ
 
-    void syncTags() {
-        status = status.with("tags", s -> s);
-        Counter counter = new Counter();
+    void syncTags(Progress p) {
+        p.phase("tags");
         client.forEachPage("/wp/v2/tags", null, page ->
             transaction.executeWithoutResult(tx -> {
                 Map<Long, Tag> existing = findByWpIds(Tag.class, "wpTermId", wpIds(page.items()));
                 for (JsonNode node : page.items()) {
                     long wpId = node.path("id").asLong();
-                    Tag tag = existing.get(wpId);
-                    boolean isNew = tag == null;
-                    if (isNew) {
-                        tag = new Tag();
-                        tag.setWpTermId(wpId);
+                    if (existing.containsKey(wpId)) {
+                        p.tagsExisting++;
+                        continue;
                     }
+                    String slug = truncate(decodeSlug(text(node, "slug")), 255);
+                    Tag local = findLocalOnlyBySlug(Tag.class, "wpTermId", slug);
+                    if (local != null) {
+                        local.setWpTermId(wpId);
+                        p.tagsExisting++;
+                        continue;
+                    }
+                    Tag tag = new Tag();
+                    tag.setWpTermId(wpId);
                     tag.setName(truncate(unescape(text(node, "name")), 255));
-                    tag.setSlug(truncate(decodeSlug(text(node, "slug")), 255));
-                    if (isNew) {
-                        entityManager.persist(tag);
-                    }
-                    counter.count(isNew);
+                    tag.setSlug(slug);
+                    entityManager.persist(tag);
+                    p.tagsCreated++;
                 }
                 entityManager.flush();
                 entityManager.clear();
             })
         );
-        status = status.with("tags", s -> s.withTags(counter.created, counter.updated));
     }
 
     // ---------------------------------------------------------------- bài viết
 
-    void syncPosts() {
-        status = status.with("posts", s -> s);
-        Counter counter = new Counter();
+    void syncPosts(Progress p) {
+        p.phase("posts");
         Set<Long> seenWpIds = new HashSet<>();
         client.forEachPage("/wp/v2/posts", "_embed=author,wp:featuredmedia", page -> {
             transaction.executeWithoutResult(tx -> {
@@ -188,32 +227,67 @@ public class WordPressPostSyncService {
                 for (JsonNode node : page.items()) {
                     long wpId = node.path("id").asLong();
                     BlogPost post = existing.get(wpId);
-                    boolean isNew = post == null;
-                    if (isNew) {
+                    if (post == null) {
+                        // Bài soạn trên hệ thống mới (chưa có id WordPress) trùng đường dẫn: coi là cùng một bài
+                        post = findLocalOnlyBySlug(BlogPost.class, "wpId", truncate(decodeSlug(text(node, "slug")), 500));
+                        if (post != null) {
+                            post.setWpId(wpId);
+                        }
+                    }
+                    Instant wpModified = parseGmt(text(node, "modified_gmt"));
+                    Instant localUpdated = post == null ? null : post.getUpdatedAt();
+                    PostAction action = decide(post, wpModified);
+                    if (action == PostAction.CREATED) {
                         post = new BlogPost();
                         post.setWpId(wpId);
                         post.setViewCount(0);
                     }
-                    applyPost(node, post, isNew);
-                    post.setCategories(pick(node.path("categories"), categories));
-                    post.setTags(pick(node.path("tags"), tags));
-                    if (isNew) {
-                        entityManager.persist(post);
+                    if (action == PostAction.CREATED || action == PostAction.UPDATED) {
+                        applyPost(node, post, action == PostAction.CREATED);
+                        post.setCategories(pick(node.path("categories"), categories));
+                        post.setTags(pick(node.path("tags"), tags));
                     }
-                    counter.count(isNew);
+                    if (action == PostAction.CREATED) {
+                        entityManager.persist(post);
+                        entityManager.flush();
+                    }
+                    p.post(action, new PostChange(wpId, post.getId(), post.getTitle(), action, wpModified, localUpdated));
                 }
                 entityManager.flush();
                 entityManager.clear();
             });
-            status = status.with("posts", s -> s.withPosts(counter.created, counter.updated, page.total()));
+            p.postsTotalInWordPress = page.total();
         });
         long localOnly = transaction.execute(tx ->
             entityManager
-                .createQuery("select count(p) from BlogPost p where p.wpId not in :seen", Long.class)
+                .createQuery("select count(p) from BlogPost p where p.wpId is null or p.wpId not in :seen", Long.class)
                 .setParameter("seen", seenWpIds.isEmpty() ? Set.of(-1L) : seenWpIds)
                 .getSingleResult()
         );
-        status = status.with("posts", s -> s.withLocalOnly(localOnly));
+        p.postsOnlyInProject = localOnly;
+    }
+
+    /**
+     * Thêm, cập nhật hay giữ nguyên một bài: so lần sửa cuối trên WordPress ({@code modified_gmt}) với {@code updatedAt}
+     * ở hệ thống mới. Lần đồng bộ trước ghi {@code updatedAt} = ngày sửa trên WordPress, còn trang soạn bài ghi giờ lưu.
+     */
+    static PostAction decide(BlogPost existing, Instant wordPressModified) {
+        if (existing == null) {
+            return PostAction.CREATED;
+        }
+        Instant local = existing.getUpdatedAt();
+        if (local == null) {
+            return PostAction.UPDATED;
+        }
+        if (wordPressModified == null) {
+            return PostAction.UNCHANGED;
+        }
+        // So đến giây: WordPress chỉ lưu đến giây
+        int cmp = wordPressModified.truncatedTo(ChronoUnit.SECONDS).compareTo(local.truncatedTo(ChronoUnit.SECONDS));
+        if (cmp > 0) {
+            return PostAction.UPDATED;
+        }
+        return cmp == 0 ? PostAction.UNCHANGED : PostAction.KEPT_LOCAL;
     }
 
     private static void applyPost(JsonNode node, BlogPost post, boolean isNew) {
@@ -263,6 +337,20 @@ public class WordPressPostSyncService {
             rows.forEach(row -> result.put((Long) row[0], type.cast(row[1])));
         }
         return result;
+    }
+
+    /** Bản ghi tạo trên hệ thống mới (chưa có id WordPress) có đúng đường dẫn này; không có → null. */
+    private <T> T findLocalOnlyBySlug(Class<T> type, String wpIdField, String slug) {
+        if (slug == null || slug.isBlank()) {
+            return null;
+        }
+        return entityManager
+            .createQuery("select e from " + type.getSimpleName() + " e where e." + wpIdField + " is null and e.slug = :slug", type)
+            .setParameter("slug", slug)
+            .setMaxResults(1)
+            .getResultStream()
+            .findFirst()
+            .orElse(null);
     }
 
     private static <T> List<List<T>> chunks(List<T> list, int size) {
@@ -327,150 +415,105 @@ public class WordPressPostSyncService {
         return value == null || value.isBlank() || value.startsWith("0000") ? null : Instant.parse(value + "Z");
     }
 
-    private static final class Counter {
+    /** Một bài được thêm, cập nhật hoặc giữ bản hệ thống mới (bài không đổi không liệt kê). */
+    public record PostChange(Long wpId, Long id, String title, PostAction action, Instant wordPressModified, Instant localUpdated) {}
 
-        int created;
-        int updated;
-
-        void count(boolean isNew) {
-            if (isNew) {
-                created++;
-            } else {
-                updated++;
-            }
-        }
-    }
-
-    /** Trạng thái job (bất biến, thay cả object khi cập nhật). */
+    /** Trạng thái job gửi về trang quản trị. */
     public record SyncStatus(
         String state,
         String phase,
         int categoriesCreated,
-        int categoriesUpdated,
+        int categoriesExisting,
         int tagsCreated,
-        int tagsUpdated,
+        int tagsExisting,
         int postsCreated,
         int postsUpdated,
+        int postsUnchanged,
+        int postsKeptLocal,
         int postsTotalInWordPress,
         long postsOnlyInProject,
+        List<PostChange> changes,
+        boolean changesTruncated,
         Instant startedAt,
         Instant finishedAt,
         String error
-    ) {
-        static SyncStatus idle() {
-            return new SyncStatus("IDLE", null, 0, 0, 0, 0, 0, 0, 0, 0, null, null, null);
+    ) {}
+
+    /** Tiến độ của một lần chạy: luồng đồng bộ ghi, trang quản trị đọc qua {@link #snapshot()}. */
+    static final class Progress {
+
+        private String state;
+        private volatile String phase;
+        volatile int categoriesCreated;
+        volatile int categoriesExisting;
+        volatile int tagsCreated;
+        volatile int tagsExisting;
+        volatile int postsTotalInWordPress;
+        volatile long postsOnlyInProject;
+        private final Map<PostAction, Integer> postCounts = new EnumMap<>(PostAction.class);
+        private final List<PostChange> changes = new ArrayList<>();
+        private boolean changesTruncated;
+        private final Instant startedAt;
+        private Instant finishedAt;
+        private String error;
+
+        Progress(String state) {
+            this.state = state;
+            this.startedAt = "IDLE".equals(state) ? null : Instant.now();
         }
 
-        static SyncStatus started() {
-            return new SyncStatus("RUNNING", "starting", 0, 0, 0, 0, 0, 0, 0, 0, Instant.now(), null, null);
+        void phase(String phase) {
+            this.phase = phase;
         }
 
-        SyncStatus with(String newPhase, Function<SyncStatus, SyncStatus> change) {
-            SyncStatus s = change.apply(this);
-            return new SyncStatus(
-                s.state,
-                newPhase,
-                s.categoriesCreated,
-                s.categoriesUpdated,
-                s.tagsCreated,
-                s.tagsUpdated,
-                s.postsCreated,
-                s.postsUpdated,
-                s.postsTotalInWordPress,
-                s.postsOnlyInProject,
-                s.startedAt,
-                s.finishedAt,
-                s.error
-            );
+        synchronized void post(PostAction action, PostChange change) {
+            postCounts.merge(action, 1, Integer::sum);
+            if (action == PostAction.UNCHANGED) {
+                return;
+            }
+            if (changes.size() < MAX_CHANGES) {
+                changes.add(change);
+            } else {
+                changesTruncated = true;
+            }
         }
 
-        SyncStatus withCategories(int created, int updated) {
-            return new SyncStatus(
-                state,
-                phase,
-                created,
-                updated,
-                tagsCreated,
-                tagsUpdated,
-                postsCreated,
-                postsUpdated,
-                postsTotalInWordPress,
-                postsOnlyInProject,
-                startedAt,
-                finishedAt,
-                error
-            );
+        synchronized int posts(PostAction action) {
+            return postCounts.getOrDefault(action, 0);
         }
 
-        SyncStatus withTags(int created, int updated) {
-            return new SyncStatus(
-                state,
-                phase,
-                categoriesCreated,
-                categoriesUpdated,
-                created,
-                updated,
-                postsCreated,
-                postsUpdated,
-                postsTotalInWordPress,
-                postsOnlyInProject,
-                startedAt,
-                finishedAt,
-                error
-            );
+        boolean hasChanges() {
+            return categoriesCreated + tagsCreated + posts(PostAction.CREATED) + posts(PostAction.UPDATED) > 0;
         }
 
-        SyncStatus withPosts(int created, int updated, int total) {
+        synchronized void finish(String failure) {
+            state = failure == null ? "DONE" : "FAILED";
+            if (failure == null) {
+                phase = "done";
+            }
+            error = failure;
+            finishedAt = Instant.now();
+        }
+
+        synchronized SyncStatus snapshot() {
             return new SyncStatus(
                 state,
                 phase,
                 categoriesCreated,
-                categoriesUpdated,
+                categoriesExisting,
                 tagsCreated,
-                tagsUpdated,
-                created,
-                updated,
-                total,
+                tagsExisting,
+                posts(PostAction.CREATED),
+                posts(PostAction.UPDATED),
+                posts(PostAction.UNCHANGED),
+                posts(PostAction.KEPT_LOCAL),
+                postsTotalInWordPress,
                 postsOnlyInProject,
+                List.copyOf(changes),
+                changesTruncated,
                 startedAt,
                 finishedAt,
                 error
-            );
-        }
-
-        SyncStatus withLocalOnly(long localOnly) {
-            return new SyncStatus(
-                state,
-                phase,
-                categoriesCreated,
-                categoriesUpdated,
-                tagsCreated,
-                tagsUpdated,
-                postsCreated,
-                postsUpdated,
-                postsTotalInWordPress,
-                localOnly,
-                startedAt,
-                finishedAt,
-                error
-            );
-        }
-
-        SyncStatus finished(String failure) {
-            return new SyncStatus(
-                failure == null ? "DONE" : "FAILED",
-                failure == null ? "done" : phase,
-                categoriesCreated,
-                categoriesUpdated,
-                tagsCreated,
-                tagsUpdated,
-                postsCreated,
-                postsUpdated,
-                postsTotalInWordPress,
-                postsOnlyInProject,
-                startedAt,
-                Instant.now(),
-                failure
             );
         }
     }

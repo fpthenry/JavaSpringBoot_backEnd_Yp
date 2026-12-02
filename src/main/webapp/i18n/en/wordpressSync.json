@@ -1,0 +1,47 @@
+{
+  "wordpressSync": {
+    "title": "WordPress sync",
+    "refresh": "Refresh status",
+    "run": "Run sync",
+    "running": "Syncing...",
+    "rulesTitle": "Pull new posts from the old WordPress (yp.com.vn), safely with data already edited here:",
+    "ruleNew": "New posts on WordPress are added.",
+    "ruleUpdate": "Existing posts are updated only when WordPress edited them after the last edit here. Posts you edited here afterwards are kept.",
+    "ruleTerms": "Categories and tags: only new ones are added, existing ones are not changed.",
+    "ruleSafe": "Nothing is deleted. SEO keyword and view count are never changed. Safe to run again.",
+    "idle": "Not run since the backend started.",
+    "phase": {
+      "starting": "Starting",
+      "categories": "Reading categories",
+      "tags": "Reading tags",
+      "posts": "Reading posts",
+      "reindex": "Updating search",
+      "done": "Done"
+    },
+    "done": "Done",
+    "failed": "Failed",
+    "startedAt": "Started {{ at }}",
+    "finishedAt": "finished {{ at }}",
+    "count": {
+      "created": "Posts added",
+      "updated": "Posts updated from WordPress",
+      "keptLocal": "Kept this system's version",
+      "unchanged": "Unchanged"
+    },
+    "summary": "WordPress has {{ total }} published posts. New categories: {{ categories }}, new tags: {{ tags }}. Posts only on this system: {{ localOnly }}.",
+    "table": {
+      "action": "Result",
+      "title": "Post",
+      "wordPressModified": "Edited on WordPress",
+      "localUpdated": "Edited here"
+    },
+    "action": {
+      "CREATED": "Added",
+      "UPDATED": "Updated",
+      "KEPT_LOCAL": "Kept ours",
+      "UNCHANGED": "Unchanged"
+    },
+    "truncated": "Only the first 500 posts are shown.",
+    "noChanges": "No posts to add or update."
+  }
+}
