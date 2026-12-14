@@ -127,6 +127,27 @@ export class BlogPostDetail {
         return;
       }
       queueMicrotask(() => {
+        for (const block of [root, ...Array.from(root.querySelectorAll('p, div'))]) {
+          const link = block.querySelector(':scope > a:only-child');
+          if (block.children.length && (!link || block.textContent.trim() !== link.textContent.trim() || link.children.length)) {
+            continue;
+          }
+          const url = (link?.getAttribute('href') ?? block.textContent).trim();
+          const video =
+            /^https?:\/\/(?:(?:www\.|m\.)?youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})(?:[?&#]\S*)?$/i.exec(
+              url,
+            );
+          if (video) {
+            const frame = document.createElement('iframe');
+            frame.title = 'Video YouTube';
+            frame.referrerPolicy = 'strict-origin-when-cross-origin';
+            frame.loading = 'lazy';
+            frame.allowFullscreen = true;
+            frame.style.cssText = 'width:100%;aspect-ratio:16/9;border:0';
+            frame.src = 'https://www.youtube-nocookie.com/embed/' + video[1];
+            block.replaceChildren(frame);
+          }
+        }
         for (const image of Array.from(root.querySelectorAll('img'))) {
           image.addEventListener('error', () => this.replaceBrokenImage(image), { once: true });
           if (image.complete && image.naturalWidth === 0 && image.getAttribute('src')) {

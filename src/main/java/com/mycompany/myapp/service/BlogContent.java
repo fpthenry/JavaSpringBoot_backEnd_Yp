@@ -20,6 +20,13 @@ public final class BlogContent {
     private static final Pattern SPACES = Pattern.compile("[\\s\\u00a0]+");
     /** Đoạn văn rỗng còn lại sau khi bỏ shortcode. */
     private static final Pattern EMPTY_PARAGRAPH = Pattern.compile("<p>(\\s|&nbsp;)*</p>");
+    private static final Pattern VIDEO_LINE = Pattern.compile(
+        "(?i)(?:\\A|<(p|div)>)\\s*(?:<a\\s+href=\"([^\"<>]+)\"[^>]*>[^<>]*</a>|(https?://[^\\s<>]+))\\s*(?:</\\1>|\\z)"
+    );
+    private static final Pattern YOUTUBE = Pattern.compile(
+        "(?i)https?://(?:(?:www\\.|m\\.)?youtube\\.com/(?:watch\\?(?:[^#\\s]*&)?v=|shorts/|embed/|live/)|youtu\\.be/)" +
+            "([\\w-]{11})(?:[?&#][^\\s]*)?"
+    );
 
     private BlogContent() {}
 
@@ -29,7 +36,19 @@ public final class BlogContent {
             return null;
         }
         String withoutShortcodes = WP_SHORTCODE.matcher(html).replaceAll("");
-        return EMPTY_PARAGRAPH.matcher(withoutShortcodes).replaceAll("").trim();
+        String body = EMPTY_PARAGRAPH.matcher(withoutShortcodes).replaceAll("").trim();
+        return VIDEO_LINE.matcher(body).replaceAll(line -> {
+            String url = line.group(2) != null ? line.group(2) : line.group(3);
+            var video = YOUTUBE.matcher(HtmlUtils.htmlUnescape(url));
+            if (!video.matches()) {
+                return java.util.regex.Matcher.quoteReplacement(line.group());
+            }
+            return (
+                "<iframe referrerpolicy=\"strict-origin-when-cross-origin\" src=\"https://www.youtube-nocookie.com/embed/" +
+                video.group(1) +
+                "\" title=\"Video YouTube\" style=\"width:100%;aspect-ratio:16/9;border:0\" loading=\"lazy\" allowfullscreen></iframe>"
+            );
+        });
     }
 
     /**

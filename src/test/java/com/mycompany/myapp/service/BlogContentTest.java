@@ -7,6 +7,17 @@ import org.junit.jupiter.api.Test;
 class BlogContentTest {
 
     @Test
+    void embedsStandaloneYoutubeLinksOnly() {
+        String url = "https://youtu.be/7xEkV-AQR7M?si=RPMjhShp0xUhtxrE";
+        String player = "https://www.youtube-nocookie.com/embed/7xEkV-AQR7M";
+        assertThat(BlogContent.cleanHtml(url)).contains(player, "referrerpolicy=\"strict-origin-when-cross-origin\"");
+        assertThat(BlogContent.cleanHtml("<p><a href=\"" + url + "\">Video</a></p>")).contains(player);
+        assertThat(BlogContent.cleanHtml("<div>https://www.youtube.com/watch?v=7xEkV-AQR7M</div>")).contains(player);
+        String other = "<p>See " + url + "</p><p>https://evil.test/7xEkV-AQR7M</p>";
+        assertThat(BlogContent.cleanHtml(other)).isEqualTo(other);
+    }
+
+    @Test
     void cleanHtmlBoShortcodeGiuNoiDungBenTrong() {
         String html =
             "[vc_row][vc_column][vc_column_text css=\".x\"]<p>Đoạn <b>một</b></p><p><img src=\"https://a/b.jpg\"></p>" +

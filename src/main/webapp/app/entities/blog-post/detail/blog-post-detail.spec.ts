@@ -61,6 +61,17 @@ describe('BlogPost Management Detail Component', () => {
     return fixture.nativeElement as HTMLElement;
   };
 
+  it('embeds standalone YouTube links only', async () => {
+    const root = show({
+      ...POST,
+      content: '<p>https://youtu.be/7xEkV-AQR7M?si=RPMjhShp0xUhtxrE</p><p>https://youtube.com.fake/watch?v=abcdefghijk</p>',
+    });
+    await fixture.whenStable();
+    expect(root.querySelectorAll('iframe')).toHaveLength(1);
+    expect(root.querySelector('iframe')?.src).toBe('https://www.youtube-nocookie.com/embed/7xEkV-AQR7M');
+    expect(root.querySelector('iframe')?.referrerPolicy).toBe('strict-origin-when-cross-origin');
+  });
+
   it('should load blogPost on init', async () => {
     const harness = await RouterTestingHarness.create();
     const instance = await harness.navigateByUrl('/', BlogPostDetail);
