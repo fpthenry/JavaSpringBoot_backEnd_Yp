@@ -1,4 +1,4 @@
-import { Component, ElementRef, ViewEncapsulation, effect, forwardRef, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, ViewEncapsulation, effect, forwardRef, input, signal, viewChild } from '@angular/core';
 import { ControlValueAccessor, FormsModule, NG_VALUE_ACCESSOR } from '@angular/forms';
 
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
@@ -29,6 +29,8 @@ interface ToolbarButton {
   providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => RichTextEditor), multi: true }],
 })
 export class RichTextEditor implements ControlValueAccessor {
+  readonly uploadImage = input<(file: File, insert: (url: string) => void) => void>();
+  readonly uploading = input(false);
   readonly htmlMode = signal(false);
   readonly disabled = signal(false);
   readonly html = signal('');
@@ -149,6 +151,39 @@ export class RichTextEditor implements ControlValueAccessor {
     }
     const pastedHtml = data.getData('text/html');
     event.preventDefault();
+    const upload = this.uploadImage();
+    const editor = this.editor()?.nativeElement;
+    const file =
+      Array.from(data.files ?? []).find(item => item.type.startsWith('image/')) ??
+      Array.from(data.items ?? [])
+        .find(item => item.kind === 'file' && item.type.startsWith('image/'))
+        ?.getAsFile();
+    // Keep mixed text and images together when copying a formatted article.
+    if (upload && editor && file && !(pastedHtml && data.getData('text/plain').trim() && /<img\b/i.test(pastedHtml))) {
+      if (this.uploading()) return;
+      const selection = window.getSelection();
+      const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : document.createRange();
+      if (!editor.contains(range.commonAncestorContainer)) {
+        range.selectNodeContents(editor);
+        range.collapse(false);
+      }
+      upload(file, url => {
+        if (!editor.contains(range.commonAncestorContainer)) return;
+        const image = document.createElement('img');
+        image.src = url;
+        image.alt = '';
+        range.deleteContents();
+        range.insertNode(image);
+        range.setStartAfter(image);
+        range.collapse(true);
+        if (document.activeElement === editor) {
+          selection?.removeAllRanges();
+          selection?.addRange(range);
+        }
+        this.emitFromEditor();
+      });
+      return;
+    }
     if (pastedHtml) {
       runCommand('insertHTML', sanitizeHtml(pastedHtml, { strict: true }));
     } else {

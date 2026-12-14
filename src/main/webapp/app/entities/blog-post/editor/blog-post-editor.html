@@ -33,7 +33,13 @@
         <input type="text" class="form-control" formControlName="slug" data-cy="slug" (input)="onSlugInput()" />
       </div>
 
-      <jhi-rich-text-editor formControlName="content" />
+      <jhi-rich-text-editor formControlName="content" [uploadImage]="pasteImage" [uploading]="uploadingContent()" />
+      @if (uploadingContent()) {
+        <div role="status">Đang tải ảnh lên…</div>
+      }
+      @if (contentImageError(); as message) {
+        <div role="alert" class="text-danger">{{ message }}</div>
+      }
       <small class="text-muted">Dán link YouTube vào một đoạn riêng để hiển thị video khi xem bài.</small>
 
       <div class="card mt-3">
@@ -117,12 +123,17 @@
               type="button"
               class="btn btn-outline-secondary btn-sm"
               (click)="saveDraft()"
-              [disabled]="isSaving()"
+              [disabled]="isSaving() || uploadingContent()"
               data-cy="entityCreateSaveDraftButton"
             >
               <span jhiTranslate="javaSpringBootBackEndApp.blogPost.editor.saveDraft">Lưu nháp</span>
             </button>
-            <button type="submit" class="btn btn-primary btn-sm ms-auto" [disabled]="isSaving()" data-cy="entityCreateSaveButton">
+            <button
+              type="submit"
+              class="btn btn-primary btn-sm ms-auto"
+              [disabled]="isSaving() || uploadingContent()"
+              data-cy="entityCreateSaveButton"
+            >
               <fa-icon icon="save" />&nbsp;<span jhiTranslate="javaSpringBootBackEndApp.blogPost.editor.publish">Xuất bản</span>
             </button>
           </div>

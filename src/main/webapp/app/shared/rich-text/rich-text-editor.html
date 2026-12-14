@@ -71,6 +71,7 @@
       class="btn btn-sm ms-auto"
       [class.btn-secondary]="htmlMode()"
       [class.btn-outline-secondary]="!htmlMode()"
+      [disabled]="uploading()"
       (click)="toggleHtmlMode()"
     >
       &lt;/&gt; HTML

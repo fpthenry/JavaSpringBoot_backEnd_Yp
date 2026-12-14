@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpResponse } from '@angular/common/http';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { RichTextEditor } from 'app/shared/rich-text/rich-text-editor';
+import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
+import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 
@@ -56,6 +59,30 @@ describe('BlogPostEditor', () => {
   };
 
   beforeEach(() => TestBed.resetTestingModule());
+
+  it('uploads a pasted screenshot and inserts its URL at the caret', () => {
+    setup(null);
+    TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
+    const rich = TestBed.createComponent(RichTextEditor);
+    rich.componentRef.setInput('uploadImage', comp.pasteImage);
+    rich.componentInstance.registerOnChange(value => comp.editForm.controls.content.setValue(value));
+    rich.componentInstance.writeValue('<p>AB</p>');
+    rich.detectChanges();
+    const editor = (rich.nativeElement as HTMLElement).querySelector('[contenteditable]')!;
+    window.getSelection()?.collapse(editor.querySelector('p')!.firstChild!, 1);
+    const file = new File(['image'], 'image.png', { type: 'image/png' });
+    const paste = new Event('paste', { cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', { value: { files: [file], getData: () => '' } });
+    editor.dispatchEvent(paste);
+    expect(paste.defaultPrevented).toBe(true);
+    expect(comp.uploadingContent()).toBe(true);
+    const request = TestBed.inject(HttpTestingController).expectOne(req => req.url.endsWith('api/blog-posts/images'));
+    expect((request.request.body as FormData).get('file')).toBe(file);
+    request.flush({ url: '/images/test.png' });
+    expect(comp.uploadingContent()).toBe(false);
+    expect(comp.editForm.controls.content.value).toBe('<p>A<img src="/images/test.png" alt="">B</p>');
+    expect(comp.editForm.controls.thumbnail.value).toBeFalsy();
+  });
 
   it('dựng cây danh mục: cha trước, con thụt lề, sắp theo tên', () => {
     setup(null);

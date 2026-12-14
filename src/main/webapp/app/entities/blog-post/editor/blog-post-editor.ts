@@ -238,29 +238,43 @@ export class BlogPostEditor {
     if (!file) {
       return;
     }
-    this.thumbnailError.set(null);
+    this.uploadPostImage(file);
+  }
+
+  readonly uploadingContent = signal(false);
+  readonly contentImageError = signal<string | null>(null);
+  readonly pasteImage = (file: File, insert: (url: string) => void): void => this.uploadPostImage(file, insert);
+
+  private uploadPostImage(file: File, insert?: (url: string) => void): void {
+    const error = insert ? this.contentImageError : this.thumbnailError;
+    const uploading = insert ? this.uploadingContent : this.uploadingThumbnail;
+    error.set(null);
     if (!/^image\/(jpeg|png|webp|gif|avif)$/.test(file.type)) {
-      this.thumbnailError.set('Chỉ nhận ảnh JPEG, PNG, WebP, GIF, AVIF.');
+      error.set('Chỉ nhận ảnh JPEG, PNG, WebP, GIF, AVIF.');
       return;
     }
     if (file.size > MAX_IMAGE_BYTES) {
-      this.thumbnailError.set(`Ảnh ${(file.size / 1024 / 1024).toFixed(1)} MB, lớn quá 5 MB: hãy nén hoặc thu nhỏ ảnh rồi tải lại.`);
+      error.set(`Ảnh ${(file.size / 1024 / 1024).toFixed(1)} MB, lớn quá 5 MB: hãy nén hoặc thu nhỏ ảnh rồi tải lại.`);
       return;
     }
     const body = new FormData();
     body.append('file', file);
-    this.uploadingThumbnail.set(true);
+    uploading.set(true);
     this.http
       .post<{ url: string }>(`${serverApiUrl}api/blog-posts/images`, body)
-      .pipe(finalize(() => this.uploadingThumbnail.set(false)))
+      .pipe(finalize(() => uploading.set(false)))
       .subscribe({
         next: image => {
+          if (insert) {
+            insert(image.url);
+            return;
+          }
           this.editForm.controls.thumbnail.setValue(image.url);
           this.showContentImages.set(false);
         },
         error: (err: HttpErrorResponse) => {
           const detail = (err.error as { detail?: string } | null)?.detail;
-          this.thumbnailError.set(detail ?? 'Tải ảnh lên không được, hãy thử lại.');
+          error.set(detail ?? 'Tải ảnh lên không được, hãy thử lại.');
         },
       });
   }
@@ -287,6 +301,7 @@ export class BlogPostEditor {
   }
 
   protected save(status: 'draft' | 'publish'): void {
+    if (this.uploadingContent()) return;
     this.editForm.markAllAsTouched();
     if (this.editForm.invalid) {
       return;
