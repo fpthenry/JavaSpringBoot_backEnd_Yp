@@ -28,6 +28,11 @@ public final class BlogContent {
             "([\\w-]{11})(?:[?&#][^\\s]*)?"
     );
 
+    // Next.js proxies public media under /api/v1/ on the website.
+    private static final Pattern INLINE_IMAGE = Pattern.compile(
+        "(?i)(<img\\b[^>]*?\\ssrc\\s*=\\s*['\"])" + Pattern.quote(BlogImageService.PUBLIC_PATH)
+    );
+
     private BlogContent() {}
 
     /** Nội dung HTML cho trang chi tiết: bỏ shortcode WPBakery, giữ chữ, ảnh, link bên trong. */
@@ -37,6 +42,7 @@ public final class BlogContent {
         }
         String withoutShortcodes = WP_SHORTCODE.matcher(html).replaceAll("");
         String body = EMPTY_PARAGRAPH.matcher(withoutShortcodes).replaceAll("").trim();
+        body = INLINE_IMAGE.matcher(body).replaceAll("$1/api/v1/media/blog-images/");
         return VIDEO_LINE.matcher(body).replaceAll(line -> {
             String url = line.group(2) != null ? line.group(2) : line.group(3);
             var video = YOUTUBE.matcher(HtmlUtils.htmlUnescape(url));

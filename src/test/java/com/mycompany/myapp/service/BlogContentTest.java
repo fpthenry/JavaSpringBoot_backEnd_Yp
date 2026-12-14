@@ -7,6 +7,18 @@ import org.junit.jupiter.api.Test;
 class BlogContentTest {
 
     @Test
+    void servesInlineBlogImagesThroughWebsiteProxy() {
+        String html =
+            "<p><img src=\"/api/public/v1/media/blog-images/22/image.png\" alt=\"\"></p>" +
+            "<img alt='photo' src='/api/public/v1/media/blog-images/23/image.png'>";
+        String expected = html.replace("/api/public/v1/", "/api/v1/");
+        assertThat(BlogContent.cleanHtml(html)).isEqualTo(expected);
+        assertThat(BlogContent.cleanHtml(expected)).isEqualTo(expected);
+        String other = "<img src=\"https://example.org/api/public/v1/media/blog-images/22/image.png\">";
+        assertThat(BlogContent.cleanHtml(other)).isEqualTo(other);
+    }
+
+    @Test
     void embedsStandaloneYoutubeLinksOnly() {
         String url = "https://youtu.be/7xEkV-AQR7M?si=RPMjhShp0xUhtxrE";
         String player = "https://www.youtube-nocookie.com/embed/7xEkV-AQR7M";
