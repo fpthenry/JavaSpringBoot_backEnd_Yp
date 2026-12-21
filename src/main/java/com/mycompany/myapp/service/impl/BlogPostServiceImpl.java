@@ -1,6 +1,7 @@
 package com.mycompany.myapp.service.impl;
 
 import com.mycompany.myapp.domain.BlogPost;
+import com.mycompany.myapp.repository.BlogCategoryRepository;
 import com.mycompany.myapp.repository.BlogPostRepository;
 import com.mycompany.myapp.repository.search.BlogPostSearchFields;
 import com.mycompany.myapp.repository.search.BlogPostSearchFilter;
@@ -26,6 +27,7 @@ public class BlogPostServiceImpl implements BlogPostService {
     private static final Logger LOG = LoggerFactory.getLogger(BlogPostServiceImpl.class);
 
     private final BlogPostRepository blogPostRepository;
+    private final BlogCategoryRepository blogCategoryRepository;
 
     private final BlogPostMapper blogPostMapper;
 
@@ -34,21 +36,37 @@ public class BlogPostServiceImpl implements BlogPostService {
     private final BlogPostSearchFields blogPostSearchFields;
 
     public BlogPostServiceImpl(
+        BlogCategoryRepository blogCategoryRepository,
         BlogPostRepository blogPostRepository,
         BlogPostMapper blogPostMapper,
         BlogPostSearchRepository blogPostSearchRepository,
         BlogPostSearchFields blogPostSearchFields
     ) {
         this.blogPostRepository = blogPostRepository;
+        this.blogCategoryRepository = blogCategoryRepository;
         this.blogPostMapper = blogPostMapper;
         this.blogPostSearchRepository = blogPostSearchRepository;
         this.blogPostSearchFields = blogPostSearchFields;
+    }
+
+    private void includeNewsForUnion(BlogPost post) {
+        var categories = post.getCategories();
+        if (categories == null || categories.isEmpty()) return;
+        // The editor sends category IDs only. Resolve the slugs from the database.
+        var pair = blogCategoryRepository.findBySlugIn(java.util.List.of("cong-doan-vnpt", "tin-tuc"));
+        if (pair.stream().anyMatch(c -> "cong-doan-vnpt".equals(c.getSlug()) && categories.contains(c))) {
+            pair.stream()
+                .filter(c -> "tin-tuc".equals(c.getSlug()))
+                .findFirst()
+                .ifPresent(categories::add);
+        }
     }
 
     @Override
     public BlogPostDTO save(BlogPostDTO blogPostDTO) {
         LOG.debug("Request to save BlogPost : {}", blogPostDTO);
         BlogPost blogPost = blogPostMapper.toEntity(blogPostDTO);
+        includeNewsForUnion(blogPost);
         blogPost = blogPostRepository.save(blogPost);
         // Sửa tay: điền field tìm kiếm (danh mục, thẻ) ngay trong transaction này, index chạy nền chỉ ghi lên ES
         blogPostSearchRepository.index(blogPostSearchFields.fill(blogPost));
@@ -59,6 +77,7 @@ public class BlogPostServiceImpl implements BlogPostService {
     public BlogPostDTO update(BlogPostDTO blogPostDTO) {
         LOG.debug("Request to update BlogPost : {}", blogPostDTO);
         BlogPost blogPost = blogPostMapper.toEntity(blogPostDTO);
+        includeNewsForUnion(blogPost);
         blogPost = blogPostRepository.save(blogPost);
         // Sửa tay: điền field tìm kiếm (danh mục, thẻ) ngay trong transaction này, index chạy nền chỉ ghi lên ES
         blogPostSearchRepository.index(blogPostSearchFields.fill(blogPost));
@@ -73,6 +92,7 @@ public class BlogPostServiceImpl implements BlogPostService {
             .findById(blogPostDTO.getId())
             .map(existingBlogPost -> {
                 blogPostMapper.partialUpdate(existingBlogPost, blogPostDTO);
+                includeNewsForUnion(existingBlogPost);
 
                 return existingBlogPost;
             })

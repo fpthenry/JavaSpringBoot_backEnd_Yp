@@ -14,6 +14,8 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 public interface BlogCategoryRepository extends JpaRepository<BlogCategory, Long>, JpaSpecificationExecutor<BlogCategory> {
+    List<BlogCategory> findBySlugIn(List<String> slugs);
+
     default Optional<BlogCategory> findOneWithEagerRelationships(Long id) {
         return this.findOneWithToOneRelationships(id);
     }

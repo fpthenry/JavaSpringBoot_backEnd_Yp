@@ -60,6 +60,21 @@ describe('BlogPostEditor', () => {
 
   beforeEach(() => TestBed.resetTestingModule());
 
+  it('tự chọn Tin tức khi đăng bài Công đoàn VNPT', () => {
+    setup(null);
+    comp.categories.set([
+      { id: 11, slug: 'cong-doan-vnpt' },
+      { id: 12, slug: 'tin-tuc' },
+    ]);
+    comp.toggleCategory(11);
+    expect(comp.isCategoryChecked(12)).toBe(true);
+    comp.toggleCategory(12);
+    expect(comp.isCategoryChecked(12)).toBe(true);
+    comp.toggleCategory(11);
+    comp.toggleCategory(12);
+    expect(comp.isCategoryChecked(12)).toBe(false);
+  });
+
   it('uploads a pasted screenshot and inserts its URL at the caret', () => {
     setup(null);
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);

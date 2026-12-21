@@ -188,7 +188,15 @@ export class BlogPostEditor {
   }
 
   toggleCategory(id: number): void {
-    this.selectedCategoryIds.update(ids => toggled(ids, id));
+    this.selectedCategoryIds.update(ids => {
+      const next = toggled(ids, id);
+      const union = this.categories().find(category => category.slug === 'cong-doan-vnpt');
+      const news = this.categories().find(category => category.slug === 'tin-tuc');
+      if (union && news && next.has(union.id)) {
+        next.add(news.id);
+      }
+      return next;
+    });
   }
 
   isTagChecked(id: number): boolean {
