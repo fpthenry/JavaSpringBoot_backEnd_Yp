@@ -2836,6 +2836,20 @@ API giữ nguyên `POST/GET /api/admin/wordpress/sync-posts`. Trạng thái tr�
   - ảnh minh họa → như cũ.
 - Thử trên nội dung thật của bài "Chính thức mở cổng bình chọn…": 13/13 ảnh emoji thành chữ.
 
+### 16.17 Trang chủ: khối "Các sự kiện diễn ra" và "Tin tức mới" (FE, 2026-12-29)
+
+**Khoảng trắng thừa:**
+- Ảnh có tỷ lệ khác nhau (poster dọc 4:5, banner ngang). Thẻ bài cao theo ảnh và căn giữa chữ, nên thừa khoảng trắng trên dưới.
+- Nay ảnh nằm trong **khung 4:3 cố định** (`aspect-[4/3]`, `object-cover`, cắt vừa khung), thẻ căn trên (`items-start`).
+- Tiêu đề và tóm tắt giới hạn dòng: sự kiện 2/3 dòng; tin tức 3/2 dòng.
+- File: `ArticleLayout.tsx`, `PostTabs.tsx`.
+
+**Tin tức mới chỉ hiện 3 bài:**
+- Khối chỉ ghim 1 bài Công đoàn VNPT, nhưng 13/15 tin mới nhất của "tin-tuc" là Công đoàn. Sau khi lọc chỉ còn 2 bài.
+- Trong 100 tin mới nhất có 62 tin không thuộc Công đoàn.
+- Nay `lib/homeSizes.ts`: `NEWS_CANDIDATES = 60` (vẫn 1 request, danh sách không kèm nội dung), `news: 8`.
+- Kết quả: 1 bài ghim + 8 tin, cột phải gần bằng 7 sự kiện bên trái.
+
 ## 17. Nhập doanh nghiệp từ nguồn ngoài (clone dữ liệu)
 
 > Làm 2026-10-26. Nhập doanh nghiệp từ **file Excel/CSV** hoặc **API của bên thứ ba**, kiểm tra trùng với 1,86 triệu doanh nghiệp đang có, đánh dấu nguồn trong DB. Code: `service/listingimport/`, REST `ListingImportResource`, changelog `20261026090000_listing_import.xml`.
