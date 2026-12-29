@@ -2857,6 +2857,15 @@ API giữ nguyên `POST/GET /api/admin/wordpress/sync-posts`. Trạng thái tr�
   - Nay khối hiện **8 tin mới nhất** của chuyên mục Tin tức theo ngày đăng, **kể cả Công đoàn**. Chỉ bỏ bài trùng với khối Sự kiện.
   - Mỗi thẻ hiện ngày đăng, cắt từ `post_date` (giờ VN) để máy chủ và trình duyệt ra cùng kết quả.
   - `news: 8`, `NEWS_CANDIDATES = news + events`.
+- **Thêm 1 sự kiện, ảnh bài viết rõ hơn (2026-12-29):**
+  - `events: 8`. Khối Sự kiện bỏ bài nổi bật và bài Công đoàn, nên trước đây đọc đúng 7 bài thì hiện ra ít hơn 7. Nay đọc `EVENT_CANDIDATES = events + 4` bài rồi lọc và cắt còn đủ 8 (`lib/home-events.ts`, hàm `visibleEvents`). Khối Tin tức mới dùng chung hàm này để chỉ bỏ những bài Sự kiện đang thực sự hiện.
+  - **Ảnh mờ trên server:**
+    - Ảnh do biên tập viên tải lên server phần lớn là ảnh chụp màn hình nhỏ, ví dụ 941×384 và 952×534.
+    - Trang chi tiết bài viết phóng ảnh lên khung khoảng 1.100px. `next/image` không phóng to hơn ảnh gốc nên trình duyệt phải kéo giãn ảnh.
+    - Ngoài ra ảnh bị nén lại thành WebP với chất lượng mặc định 75, làm chữ trong ảnh chụp màn hình bị nhòe.
+  - **Cách sửa:** ảnh bài viết dùng `quality={90}`, gồm trang chủ (Sự kiện, Tin tức mới), `/blog`, `/category`, ảnh đại diện và bài liên quan ở `/blog/[slug]`.
+  - **Phần code không sửa được:** ảnh gốc nhỏ thì vẫn không nét được. Nên tải ảnh gốc rộng từ 1.200px trở lên, không dùng ảnh chụp màn hình thu nhỏ.
+
 
 ### 16.18 Trang doanh nghiệp: "Ngành nghề chính" hiện tên ngành thay vì mã (FE, 2026-12-29)
 
