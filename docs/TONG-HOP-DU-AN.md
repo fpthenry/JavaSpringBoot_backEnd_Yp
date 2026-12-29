@@ -2849,6 +2849,9 @@ API giữ nguyên `POST/GET /api/admin/wordpress/sync-posts`. Trạng thái tr�
 - Trong 100 tin mới nhất có 62 tin không thuộc Công đoàn.
 - Nay `lib/homeSizes.ts`: `NEWS_CANDIDATES = 60` (vẫn 1 request, danh sách không kèm nội dung), `news: 8`.
 - Kết quả: 1 bài ghim + 8 tin, cột phải gần bằng 7 sự kiện bên trái.
+- **Chỉnh lại (2026-12-29):**
+  - Tin tức: tiêu đề và tóm tắt **2 dòng**. Tóm tắt đặt cao đúng 2 dòng (`leading-5 max-h-10 overflow-hidden`), vì riêng `line-clamp-2` vẫn lộ nửa dòng thứ 3 đè lên khung.
+  - Giảm còn `news: 7`.
 
 ## 17. Nhập doanh nghiệp từ nguồn ngoài (clone dữ liệu)
 
