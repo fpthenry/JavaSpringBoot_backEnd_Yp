@@ -2852,6 +2852,11 @@ API giữ nguyên `POST/GET /api/admin/wordpress/sync-posts`. Trạng thái tr�
 - **Chỉnh lại (2026-12-29):**
   - Tin tức: tóm tắt **2 dòng**, đặt cao đúng 2 dòng (`leading-5 max-h-10 overflow-hidden`), vì riêng `line-clamp-2` vẫn lộ nửa dòng thứ 3 đè lên khung. Tiêu đề giữ **3 dòng** (`line-clamp-3`): thử 2 dòng thì tiêu đề lại lộ nửa dòng thứ 3, người dùng chọn quay về 3 dòng.
   - Giảm còn `news: 7`.
+- **Đổi cách chọn tin (2026-12-29, theo lựa chọn của người dùng):**
+  - Bỏ "ghim 1 bài Công đoàn VNPT + lọc bỏ bài Công đoàn khác". Cách cũ khiến các tin còn lại là tin cũ từ tháng 11, trong khi Công đoàn có bài 25/12, 18/12…
+  - Nay khối hiện **8 tin mới nhất** của chuyên mục Tin tức theo ngày đăng, **kể cả Công đoàn**. Chỉ bỏ bài trùng với khối Sự kiện.
+  - Mỗi thẻ hiện ngày đăng, cắt từ `post_date` (giờ VN) để máy chủ và trình duyệt ra cùng kết quả.
+  - `news: 8`, `NEWS_CANDIDATES = news + events`.
 
 ### 16.18 Trang doanh nghiệp: "Ngành nghề chính" hiện tên ngành thay vì mã (FE, 2026-12-29)
 
