@@ -2853,6 +2853,24 @@ API giữ nguyên `POST/GET /api/admin/wordpress/sync-posts`. Trạng thái tr�
   - Tin tức: tóm tắt **2 dòng**, đặt cao đúng 2 dòng (`leading-5 max-h-10 overflow-hidden`), vì riêng `line-clamp-2` vẫn lộ nửa dòng thứ 3 đè lên khung. Tiêu đề giữ **3 dòng** (`line-clamp-3`): thử 2 dòng thì tiêu đề lại lộ nửa dòng thứ 3, người dùng chọn quay về 3 dòng.
   - Giảm còn `news: 7`.
 
+### 16.18 Trang doanh nghiệp: "Ngành nghề chính" hiện tên ngành thay vì mã (FE, 2026-12-29)
+
+**Trước:** ô "Ngành nghề chính" in thẳng `listing.industryCode` (ví dụ `7310`).
+
+**Dữ liệu mã:**
+- Đa số là mã VSIC 2018 năm chữ số (`46591`); có nơi là mã 2025 (`7310`); có nơi là danh sách `4511,4530,…`.
+- Một số nhóm VSIC 2025 đã đánh số lại: nhóm `45` ô tô, xe máy không còn; `6201` thành `6219`.
+
+**Nay** (`src/lib/industry/main-industry.ts`, `resolveMainIndustry`):
+- máy chủ dựng trang `/listing/[slug]` đổi mã thành tên ngành VSIC 2025, kèm link `/nganh-nghe/{slug}` và "(mã …)";
+- cách đổi: lấy mã đầu tiên; khớp đúng mã → khớp mã cha (tối thiểu 3 chữ số, `46591` → `4659`) → bảng `RENUMBERED` cho nhóm bị đánh số lại (`4511→4661`, `4520→9531`, `6201→6219`, …);
+- không khớp thì hiện mã như cũ;
+- danh mục ngành lấy từ `fetchVsicItems()` (giữ 10 phút); lỗi tải thì cũng hiện mã.
+
+**Đo:** mã ngành của 275.840 doanh nghiệp (DB dev), so với danh mục ngành thật trên yp.vn (1.606 ngành): đổi được 275.814. Chỉ 26 không khớp (ví dụ `70762`).
+
+**Lưu ý:** DB dev vẫn là danh mục cũ (2.394 ngành, `code` trống), nên ở dev ô này vẫn hiện mã. Server có VSIC 2025 đầy đủ mã. Không lấy mã từ đuôi slug, vì ở DB cũ đuôi slug là id WordPress (`album-1203`), dễ ghép nhầm.
+
 ## 17. Nhập doanh nghiệp từ nguồn ngoài (clone dữ liệu)
 
 > Làm 2026-10-26. Nhập doanh nghiệp từ **file Excel/CSV** hoặc **API của bên thứ ba**, kiểm tra trùng với 1,86 triệu doanh nghiệp đang có, đánh dấu nguồn trong DB. Code: `service/listingimport/`, REST `ListingImportResource`, changelog `20261026090000_listing_import.xml`.
